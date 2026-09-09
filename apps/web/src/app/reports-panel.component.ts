@@ -63,7 +63,9 @@ type DetailedCostReport = {
       <section class="detailed-report" id="detailed-cost-report">
         <header class="print-heading">
           <div><p class="eyebrow">REPORTE DETALLADO DE COSTOS</p><h3>{{ detailed.crop.lot.farm.name }} · {{ detailed.crop.lot.name }} · {{ detailed.crop.name }}</h3></div>
-          <button type="button" class="no-print" (click)="downloadDetailedPdf()">Descargar PDF</button>
+          <button type="button" class="no-print" [disabled]="isDownloading" (click)="downloadDetailedPdf()">
+            {{ isDownloading ? 'Generando PDF…' : 'Descargar PDF' }}
+          </button>
         </header>
         <p class="period">Período: {{ startDate || 'Inicio del ciclo' }} — {{ endDate || 'Actualidad' }}</p>
         <h4>Aplicaciones</h4>
@@ -239,6 +241,7 @@ export class ReportsPanelComponent {
   reportType: 'profitability' | 'detailedCosts' = 'profitability';
   report?: Report;
   detailed?: DetailedCostReport;
+  isDownloading = false;
   private readonly apiBaseUrl = window.location.port === '4201' ? 'http://localhost:3001/api/v1' : 'http://localhost:3000/api/v1';
   constructor(
     private http: HttpClient,
@@ -283,19 +286,28 @@ export class ReportsPanelComponent {
     }
   }
   downloadDetailedPdf() {
-    if (!this.cropId) return;
+    if (!this.cropId || this.isDownloading) return;
+    this.isDownloading = true;
     const params = new URLSearchParams({ cropId: this.cropId });
     if (this.startDate) params.set('startDate', this.startDate);
     if (this.endDate) params.set('endDate', this.endDate);
-    this.http.get(`${this.apiBaseUrl}/finance/crop-detailed-costs.pdf?${params}`, { responseType: 'blob' }).subscribe((file) => {
-      const url = URL.createObjectURL(file);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'reporte-detallado-costos.pdf';
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+    this.http.get(`${this.apiBaseUrl}/finance/crop-detailed-costs.pdf?${params}`, { responseType: 'blob' }).subscribe({
+      next: (file) => {
+        const url = URL.createObjectURL(file);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'reporte-detallado-costos.pdf';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+        this.isDownloading = false;
+        this.cdr.detectChanges();
+      },
+      error: () => {
+        this.isDownloading = false;
+        this.cdr.detectChanges();
+      },
     });
   }
   unitLabel(unit: string) { return unit === 'ML' ? 'mL' : unit === 'G' ? 'g' : 'unidades'; }
