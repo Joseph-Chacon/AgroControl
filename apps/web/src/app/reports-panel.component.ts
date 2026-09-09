@@ -63,7 +63,7 @@ type DetailedCostReport = {
       <section class="detailed-report" id="detailed-cost-report">
         <header class="print-heading">
           <div><p class="eyebrow">REPORTE DETALLADO DE COSTOS</p><h3>{{ detailed.crop.lot.farm.name }} · {{ detailed.crop.lot.name }} · {{ detailed.crop.name }}</h3></div>
-          <button type="button" class="no-print" (click)="printDetailedReport()">Imprimir / Guardar PDF</button>
+          <button type="button" class="no-print" (click)="downloadDetailedPdf()">Descargar PDF</button>
         </header>
         <p class="period">Período: {{ startDate || 'Inicio del ciclo' }} — {{ endDate || 'Actualidad' }}</p>
         <h4>Aplicaciones</h4>
@@ -280,6 +280,19 @@ export class ReportsPanelComponent {
       });
     }
   }
-  printDetailedReport() { window.print(); }
+  downloadDetailedPdf() {
+    if (!this.cropId) return;
+    const params = new URLSearchParams({ cropId: this.cropId });
+    if (this.startDate) params.set('startDate', this.startDate);
+    if (this.endDate) params.set('endDate', this.endDate);
+    this.http.get(`${this.apiBaseUrl}/finance/crop-detailed-costs.pdf?${params}`, { responseType: 'blob' }).subscribe((file) => {
+      const url = URL.createObjectURL(file);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'reporte-detallado-costos.pdf';
+      link.click();
+      URL.revokeObjectURL(url);
+    });
+  }
   unitLabel(unit: string) { return unit === 'ML' ? 'mL' : unit === 'G' ? 'g' : 'unidades'; }
 }
