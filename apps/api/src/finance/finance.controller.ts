@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Headers, Param, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Headers, Param, Patch, Post, Query, Res } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
@@ -15,7 +15,17 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { HarvestGrade, Prisma } from '@prisma/client';
+import { resolve } from 'node:path';
+import type { Response } from 'express';
 import { PrismaService } from '../prisma/prisma.service';
+
+const escapeHtml = (value: string | null | undefined) =>
+  (value ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#039;');
 class ExpenseDto {
   @IsUUID() cropId!: string;
   @IsOptional() @IsDateString() occurredAt?: string;
@@ -203,6 +213,44 @@ export class FinanceController {
     const range = this.dateRange(startDate, endDate);
     return this.buildCropReport(cropId, range);
   }
+  @Get('crop-detailed-costs') cropDetailedCosts(
+    @Query('cropId') cropId: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
+    return this.buildDetailedCostReport(cropId, this.dateRange(startDate, endDate));
+  }
+  @Get('crop-detailed-costs.pdf')
+  async cropDetailedCostsPdf(
+    @Query('cropId') cropId: string,
+    @Res() response: Response,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ): Promise<void> {
+    const report = await this.buildDetailedCostReport(cropId, this.dateRange(startDate, endDate));
+    process.env.PLAYWRIGHT_BROWSERS_PATH = resolve(__dirname, '../../.playwright-browsers');
+    const { chromium } = await import('playwright');
+    const browser = await chromium.launch({ headless: true, channel: 'chromium' });
+    try {
+      const page = await browser.newPage();
+      await page.setContent(this.detailedCostPdfHtml(report), { waitUntil: 'load' });
+      const pdf = await page.pdf({
+        format: 'A4',
+        printBackground: true,
+        displayHeaderFooter: true,
+        headerTemplate: '<div></div>',
+        footerTemplate:
+          '<div style="width:100%;font-size:8px;color:#55705c;text-align:center">AgroControl · Página <span class="pageNumber"></span> de <span class="totalPages"></span></div>',
+        margin: { top: '14mm', right: '12mm', bottom: '16mm', left: '12mm' },
+      });
+      response.setHeader('Content-Type', 'application/pdf');
+      response.setHeader('Content-Disposition', 'attachment; filename="reporte-detallado-costos.pdf"');
+      response.setHeader('Content-Length', pdf.length.toString());
+      response.end(pdf);
+    } finally {
+      await browser.close();
+    }
+  }
   @Get('lot-profitability') async lotProfitability(@Query('lotId') lotId: string) {
     const [lot, applications, expenses, transport, harvestItems, sales] = await Promise.all([
       this.prisma.lot.findUnique({ where: { id: lotId }, include: { farm: true, crops: true } }),
@@ -283,6 +331,71 @@ export class FinanceController {
       estimatedProfitabilityPercent: harvestValue.isZero() ? 0 : harvestValue.minus(totalCost).div(harvestValue).mul(100),
       realizedProfitabilityPercent: realizedRevenue.isZero() ? 0 : realizedRevenue.minus(totalCost).div(realizedRevenue).mul(100),
     };
+  }
+
+  private async buildDetailedCostReport(cropId: string, range?: Prisma.DateTimeFilter) {
+    if (!cropId) throw new BadRequestException('Debe seleccionar un cultivo.');
+    const [crop, applications, expenses] = await Promise.all([
+      this.prisma.crop.findUniqueOrThrow({ where: { id: cropId }, include: { lot: { include: { farm: true } } } }),
+      this.prisma.application.findMany({
+        where: { cropId, isVoided: false, ...(range ? { appliedAt: range } : {}) },
+        include: { items: { include: { product: true } } },
+        orderBy: { appliedAt: 'asc' },
+      }),
+      this.prisma.expense.findMany({
+        where: { cropId, isVoided: false, ...(range ? { occurredAt: range } : {}) },
+        orderBy: { occurredAt: 'asc' },
+      }),
+    ]);
+    const applicationTotal = applications.reduce((sum, application) => sum.plus(application.totalCost), new Prisma.Decimal(0));
+    const expenseTotal = expenses.reduce((sum, expense) => sum.plus(expense.amount), new Prisma.Decimal(0));
+    return {
+      crop,
+      period: { startDate: range?.gte ?? null, endDate: range?.lt ?? null },
+      applications,
+      expenses,
+      applicationTotal,
+      expenseTotal,
+      totalCost: applicationTotal.plus(expenseTotal),
+    };
+  }
+
+  private detailedCostPdfHtml(report: Awaited<ReturnType<FinanceController['buildDetailedCostReport']>>) {
+    const money = (value: { toString(): string }) =>
+      Number(value.toString()).toLocaleString('es-CR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const date = (value: Date) => value.toISOString().slice(0, 10);
+    const applications = report.applications.length
+      ? report.applications
+          .map(
+            (application) => `<section class="application">
+              <div class="application-title"><div><strong>${escapeHtml(application.code)}</strong><span>${date(application.appliedAt)}</span></div><strong>₡${money(application.totalCost)}</strong></div>
+              ${application.notes ? `<p class="notes">Detalle: ${escapeHtml(application.notes)}</p>` : ''}
+              <table><colgroup><col class="product-column"><col class="quantity-column"><col class="unit-price-column"><col class="line-total-column"></colgroup><thead><tr><th>Producto aplicado</th><th>Cantidad</th><th>Precio unitario</th><th>Total línea</th></tr></thead><tbody>
+              ${application.items
+                .map(
+                  (item) => `<tr><td>${escapeHtml(item.product.name)}</td><td>${item.quantity.toString()} ${item.product.baseUnit}</td><td>₡${money(item.averageCost)}</td><td>₡${money(item.totalCost)}</td></tr>`,
+                )
+                .join('')}
+              </tbody><tfoot><tr><th colspan="3">Total de aplicación</th><th>₡${money(application.totalCost)}</th></tr></tfoot></table>
+            </section>`,
+          )
+          .join('')
+      : '<p class="empty">No hay aplicaciones registradas en este período.</p>';
+    const expenses = report.expenses.length
+      ? `<table><thead><tr><th>Fecha</th><th>Detalle</th><th>Monto</th></tr></thead><tbody>${report.expenses
+          .map(
+            (expense) => `<tr><td>${date(expense.occurredAt)}</td><td>${escapeHtml(expense.description)}</td><td>₡${money(expense.amount)}</td></tr>`,
+          )
+          .join('')}</tbody><tfoot><tr><th colspan="2">Total gastos</th><th>₡${money(report.expenseTotal)}</th></tr></tfoot></table>`
+      : '<p class="empty">No hay gastos registrados en este período.</p>';
+    return `<!doctype html><html lang="es"><head><meta charset="utf-8"><style>
+      * { box-sizing: border-box; } body { color: #183625; font-family: Arial, sans-serif; font-size: 10px; } h1 { margin: 3px 0; font-size: 20px; } h2 { margin: 24px 0 8px; color: #39704a; font-size: 13px; } .eyebrow { margin: 0; color: #39704a; font-size: 9px; font-weight: 700; letter-spacing: .8px; } .meta { margin: 5px 0 18px; color: #55705c; } .application { margin: 10px 0; padding: 10px; border: 1px solid #dce8de; border-radius: 5px; break-inside: avoid; } .application-title, .total { display: flex; justify-content: space-between; gap: 12px; } .application-title span { margin-left: 8px; color: #55705c; } .notes, .empty { color: #55705c; } table { width: 100%; border-collapse: collapse; } .application table { table-layout: fixed; } .product-column { width: 46%; } .quantity-column { width: 18%; } .unit-price-column { width: 18%; } .line-total-column { width: 18%; } th, td { padding: 6px; border-bottom: 1px solid #dce8de; text-align: left; } th { color: #39704a; font-size: 9px; } th:nth-last-child(-n+2), td:nth-last-child(-n+2) { text-align: right; } tfoot th { border-top: 1px solid #98bba1; } .section-total { margin: 10px 0; padding-top: 8px; border-top: 1px solid #98bba1; } .grand-total { margin-top: 18px; padding: 12px; background: #eaf6ed; font-size: 13px; } @media print { thead { display: table-header-group; } }
+    </style></head><body>
+      <p class="eyebrow">AGROCONTROL · REPORTE DETALLADO DE COSTOS</p><h1>${escapeHtml(report.crop.lot.farm.name)} · ${escapeHtml(report.crop.lot.name)} · ${escapeHtml(report.crop.name)}</h1>
+      <p class="meta">Período: ${report.period.startDate ? date(report.period.startDate as Date) : 'Inicio del ciclo'} — ${report.period.endDate ? date(new Date((report.period.endDate as Date).getTime() - 1)) : 'Actualidad'} · Generado: ${date(new Date())}</p>
+      <h2>Aplicaciones</h2>${applications}<p class="section-total total"><span>Total aplicaciones</span><strong>₡${money(report.applicationTotal)}</strong></p>
+      <h2>Gastos directos</h2>${expenses}<p class="grand-total total"><span>Total de costos del período</span><strong>₡${money(report.totalCost)}</strong></p>
+    </body></html>`;
   }
 
   private dateRange(startDate?: string, endDate?: string): Prisma.DateTimeFilter | undefined {
