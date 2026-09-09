@@ -228,7 +228,7 @@ export class FinanceController {
     @Query('endDate') endDate?: string,
   ): Promise<void> {
     const report = await this.buildDetailedCostReport(cropId, this.dateRange(startDate, endDate));
-    const browser = await chromium.launch({ headless: true });
+    const browser = await chromium.launch({ headless: true, channel: 'chromium' });
     try {
       const page = await browser.newPage();
       await page.setContent(this.detailedCostPdfHtml(report), { waitUntil: 'load' });
