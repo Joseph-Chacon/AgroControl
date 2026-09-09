@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Header, Headers, Param, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Headers, Param, Patch, Post, Query, Res } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
@@ -16,6 +16,7 @@ import {
 } from 'class-validator';
 import { HarvestGrade, Prisma } from '@prisma/client';
 import { chromium } from 'playwright';
+import type { Response } from 'express';
 import { PrismaService } from '../prisma/prisma.service';
 
 const escapeHtml = (value: string | null | undefined) =>
@@ -220,19 +221,18 @@ export class FinanceController {
     return this.buildDetailedCostReport(cropId, this.dateRange(startDate, endDate));
   }
   @Get('crop-detailed-costs.pdf')
-  @Header('Content-Type', 'application/pdf')
-  @Header('Content-Disposition', 'attachment; filename="reporte-detallado-costos.pdf"')
   async cropDetailedCostsPdf(
     @Query('cropId') cropId: string,
+    @Res() response: Response,
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
-  ): Promise<Buffer> {
+  ): Promise<void> {
     const report = await this.buildDetailedCostReport(cropId, this.dateRange(startDate, endDate));
     const browser = await chromium.launch({ headless: true });
     try {
       const page = await browser.newPage();
       await page.setContent(this.detailedCostPdfHtml(report), { waitUntil: 'load' });
-      return await page.pdf({
+      const pdf = await page.pdf({
         format: 'A4',
         printBackground: true,
         displayHeaderFooter: true,
@@ -241,6 +241,10 @@ export class FinanceController {
           '<div style="width:100%;font-size:8px;color:#55705c;text-align:center">AgroControl · Página <span class="pageNumber"></span> de <span class="totalPages"></span></div>',
         margin: { top: '14mm', right: '12mm', bottom: '16mm', left: '12mm' },
       });
+      response.setHeader('Content-Type', 'application/pdf');
+      response.setHeader('Content-Disposition', 'attachment; filename="reporte-detallado-costos.pdf"');
+      response.setHeader('Content-Length', pdf.length.toString());
+      response.end(pdf);
     } finally {
       await browser.close();
     }
