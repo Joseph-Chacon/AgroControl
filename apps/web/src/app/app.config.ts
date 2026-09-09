@@ -1,8 +1,10 @@
 import { ApplicationConfig } from '@angular/core';
-import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpContextToken, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpInterceptorFn } from '@angular/common/http';
 import { HttpErrorResponse } from '@angular/common/http';
 import { catchError, throwError } from 'rxjs';
+
+export const SUPPRESS_ERROR_ALERT = new HttpContextToken<boolean>(() => false);
 
 const actorInterceptor: HttpInterceptorFn = (request, next) => {
   const actorId = sessionStorage.getItem('agrocontrol_user_id');
@@ -10,7 +12,10 @@ const actorInterceptor: HttpInterceptorFn = (request, next) => {
   return next(authenticatedRequest).pipe(
     catchError((error: HttpErrorResponse) => {
       const message = Array.isArray(error.error?.message) ? error.error.message.join('\n') : error.error?.message;
-      window.alert(message || 'No fue posible completar la operación. Revise los datos e intente nuevamente.');
+      const isHandledInventoryShortage = request.context.get(SUPPRESS_ERROR_ALERT) && Boolean(error.error?.insufficientInventory);
+      if (!isHandledInventoryShortage) {
+        window.alert(message || 'No fue posible completar la operación. Revise los datos e intente nuevamente.');
+      }
       return throwError(() => error);
     }),
   );

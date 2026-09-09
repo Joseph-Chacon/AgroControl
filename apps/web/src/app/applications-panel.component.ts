@@ -1,10 +1,12 @@
 import { CommonModule } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectorRef, Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { SUPPRESS_ERROR_ALERT } from './app.config';
 type Crop = { lotId: string; cropId: string; label: string };
 type Inv = { productId: string; averageCost: string; product: { name: string; baseUnit: string } };
 type Line = { productId: string; name: string; quantity: number; cost: number };
+type InventoryShortage = { productName: string; availableQuantity: string; requestedQuantity: string; baseUnit: string };
 type App = {
   id: string;
   code: string;
@@ -100,6 +102,29 @@ type App = {
         </section>
       </div>
     }
+    @if (inventoryShortage) {
+      <div class="modal-backdrop" role="presentation">
+        <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="inventory-shortage-title">
+          <header class="modal-header">
+            <div>
+              <p class="eyebrow">INVENTARIO INSUFICIENTE</p>
+              <h3 id="inventory-shortage-title">No se pudo guardar la aplicación</h3>
+            </div>
+            <button type="button" class="modal-close" (click)="inventoryShortage = undefined" aria-label="Cerrar">×</button>
+          </header>
+          <p class="modal-description">Ajuste la cantidad aplicada o registre existencias antes de volver a guardar.</p>
+          <table>
+            <thead><tr><th>Producto</th><th>Solicitado</th><th>Existencia actual</th></tr></thead>
+            <tbody><tr>
+              <td>{{ inventoryShortage.productName }}</td>
+              <td>{{ inventoryShortage.requestedQuantity }} {{ unitLabel(inventoryShortage.baseUnit) }}</td>
+              <td>{{ inventoryShortage.availableQuantity }} {{ unitLabel(inventoryShortage.baseUnit) }}</td>
+            </tr></tbody>
+          </table>
+          <div class="modal-footer"><button type="button" (click)="inventoryShortage = undefined">Entendido</button></div>
+        </section>
+      </div>
+    }
   </section>`,
 })
 export class ApplicationsPanelComponent {
@@ -113,6 +138,7 @@ export class ApplicationsPanelComponent {
   appliedAt = new Date().toISOString().slice(0, 10);
   notes = '';
   detail?: App;
+  inventoryShortage?: InventoryShortage;
   constructor(
     private http: HttpClient,
     private cdr: ChangeDetectorRef,
@@ -165,12 +191,21 @@ export class ApplicationsPanelComponent {
         appliedAt: this.appliedAt,
         notes: this.notes,
         items: this.lines.map((x) => ({ productId: x.productId, quantity: x.quantity })),
-      })
-      .subscribe(() => {
-        this.lines = [];
-        this.notes = '';
-        this.load();
+      }, { context: new HttpContext().set(SUPPRESS_ERROR_ALERT, true) })
+      .subscribe({
+        next: () => {
+          this.lines = [];
+          this.notes = '';
+          this.load();
+        },
+        error: (error: HttpErrorResponse) => {
+          const shortage = error.error?.insufficientInventory as InventoryShortage | undefined;
+          if (shortage) this.inventoryShortage = shortage;
+        },
       });
+  }
+  unitLabel(unit: string) {
+    return unit === 'ML' ? 'mL' : unit === 'G' ? 'g' : 'unidades';
   }
   voidApplication(application: App) {
     const reason = window.prompt('Motivo de anulación:');

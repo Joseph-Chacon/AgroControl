@@ -52,10 +52,20 @@ export class ApplicationsService {
         after: Prisma.Decimal;
       }[] = [];
       for (const item of dto.items) {
-        const inventory = await tx.inventoryItem.findUnique({ where: { productId: item.productId } });
+        const inventory = await tx.inventoryItem.findUnique({ where: { productId: item.productId }, include: { product: true } });
         if (!inventory) throw new BadRequestException('Producto no encontrado.');
         const quantity = new Prisma.Decimal(item.quantity);
-        if (inventory.quantity.lessThan(quantity)) throw new BadRequestException('Inventario insuficiente para uno de los productos.');
+        if (inventory.quantity.lessThan(quantity)) {
+          throw new BadRequestException({
+            message: `Existencia insuficiente para ${inventory.product.name}.`,
+            insufficientInventory: {
+              productName: inventory.product.name,
+              availableQuantity: inventory.quantity.toString(),
+              requestedQuantity: quantity.toString(),
+              baseUnit: inventory.product.baseUnit,
+            },
+          });
+        }
         costs.push({
           productId: item.productId,
           quantity,
