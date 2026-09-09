@@ -48,12 +48,16 @@ type DetailedCostReport = {
         @for (target of targets; track target.cropId) {
           <option [value]="target.cropId">{{ target.label }}</option>
         }</select
+      ><select name="reportType" [(ngModel)]="reportType" aria-label="Tipo de reporte">
+        <option value="profitability">Reporte de rentabilidad</option>
+        <option value="detailedCosts">Reporte detallado de costos</option>
+      </select
       ><input name="startDate" [(ngModel)]="startDate" type="date" aria-label="Desde" /><input
         name="endDate"
         [(ngModel)]="endDate"
         type="date"
         aria-label="Hasta"
-      /><button [disabled]="!cropId">Consultar reporte</button>
+      /><button [disabled]="!cropId">Generar reporte</button>
     </form>
     @if (detailed) {
       <section class="detailed-report" id="detailed-cost-report">
@@ -154,7 +158,7 @@ type DetailedCostReport = {
     }
     .workspace form {
       display: grid;
-      grid-template-columns: 2fr 1fr 1fr auto;
+      grid-template-columns: 2fr 1.4fr 1fr 1fr auto;
       gap: 10px;
     }
     .workspace input,
@@ -230,6 +234,7 @@ export class ReportsPanelComponent {
   cropId = '';
   startDate = '';
   endDate = '';
+  reportType: 'profitability' | 'detailedCosts' = 'profitability';
   report?: Report;
   detailed?: DetailedCostReport;
   private readonly apiBaseUrl = window.location.port === '4201' ? 'http://localhost:3001/api/v1' : 'http://localhost:3000/api/v1';
@@ -258,13 +263,22 @@ export class ReportsPanelComponent {
   }
   loadReport() {
     if (!this.cropId) return;
+    this.report = undefined;
+    this.detailed = undefined;
     const params = new URLSearchParams({ cropId: this.cropId });
     if (this.startDate) params.set('startDate', this.startDate);
     if (this.endDate) params.set('endDate', this.endDate);
-    this.http.get<DetailedCostReport>(`${this.apiBaseUrl}/finance/crop-detailed-costs?${params}`).subscribe((detailed) => {
-      this.detailed = detailed;
-      this.cdr.detectChanges();
-    });
+    if (this.reportType === 'profitability') {
+      this.http.get<Report>(`${this.apiBaseUrl}/finance/crop-profitability?${params}`).subscribe((report) => {
+        this.report = report;
+        this.cdr.detectChanges();
+      });
+    } else {
+      this.http.get<DetailedCostReport>(`${this.apiBaseUrl}/finance/crop-detailed-costs?${params}`).subscribe((detailed) => {
+        this.detailed = detailed;
+        this.cdr.detectChanges();
+      });
+    }
   }
   printDetailedReport() { window.print(); }
   unitLabel(unit: string) { return unit === 'ML' ? 'mL' : unit === 'G' ? 'g' : 'unidades'; }
