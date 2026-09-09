@@ -72,7 +72,7 @@ type DetailedCostReport = {
             <article class="application-block">
               <div class="application-title"><span><strong>{{ application.code }}</strong> · {{ application.appliedAt | slice: 0 : 10 }}</span><strong>₡{{ application.totalCost }}</strong></div>
               @if (application.notes) { <p class="notes">Detalle: {{ application.notes }}</p> }
-              <table><thead><tr><th>Producto aplicado</th><th>Cantidad</th><th>Precio unitario</th><th>Total línea</th></tr></thead><tbody>
+              <table><colgroup><col class="product-column" /><col class="quantity-column" /><col class="unit-price-column" /><col class="line-total-column" /></colgroup><thead><tr><th>Producto aplicado</th><th>Cantidad</th><th>Precio unitario</th><th>Total línea</th></tr></thead><tbody>
                 @for (item of application.items; track item.id) { <tr><td>{{ item.product.name }}</td><td>{{ item.quantity }} {{ unitLabel(item.product.baseUnit) }}</td><td>₡{{ item.averageCost }}</td><td>₡{{ item.totalCost }}</td></tr> }
               </tbody><tfoot><tr><th colspan="3">Total de aplicación</th><th>₡{{ application.totalCost }}</th></tr></tfoot></table>
             </article>
@@ -216,6 +216,8 @@ type DetailedCostReport = {
     .detailed-report h4 { margin: 28px 0 8px; color: #39704a; }
     .application-block { margin: 14px 0; padding: 14px; border: 1px solid #e3ece4; border-radius: 9px; break-inside: avoid; }
     .application-block table, .detailed-report > table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    .application-block table { table-layout: fixed; }
+    .product-column { width: 46%; } .quantity-column { width: 18%; } .unit-price-column { width: 18%; } .line-total-column { width: 18%; }
     .application-block th, .application-block td, .detailed-report > table th, .detailed-report > table td { padding: 8px; border-bottom: 1px solid #e3ece4; text-align: left; }
     .application-block th:last-child, .application-block td:last-child, .detailed-report > table th:last-child, .detailed-report > table td:last-child { text-align: right; }
     .section-total, .grand-total { margin: 12px 0; padding-top: 10px; border-top: 1px solid #dce8de; }
@@ -290,8 +292,10 @@ export class ReportsPanelComponent {
       const link = document.createElement('a');
       link.href = url;
       link.download = 'reporte-detallado-costos.pdf';
+      document.body.appendChild(link);
       link.click();
-      URL.revokeObjectURL(url);
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
     });
   }
   unitLabel(unit: string) { return unit === 'ML' ? 'mL' : unit === 'G' ? 'g' : 'unidades'; }
