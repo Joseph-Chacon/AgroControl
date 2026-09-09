@@ -15,7 +15,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { HarvestGrade, Prisma } from '@prisma/client';
-import { chromium } from 'playwright';
+import { resolve } from 'node:path';
 import type { Response } from 'express';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -228,6 +228,8 @@ export class FinanceController {
     @Query('endDate') endDate?: string,
   ): Promise<void> {
     const report = await this.buildDetailedCostReport(cropId, this.dateRange(startDate, endDate));
+    process.env.PLAYWRIGHT_BROWSERS_PATH = resolve(__dirname, '../../.playwright-browsers');
+    const { chromium } = await import('playwright');
     const browser = await chromium.launch({ headless: true, channel: 'chromium' });
     try {
       const page = await browser.newPage();
