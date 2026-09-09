@@ -20,6 +20,21 @@ type Report = {
   estimatedProfitabilityPercent: string;
   realizedProfitabilityPercent: string;
 };
+type DetailedCostReport = {
+  crop: { name: string; plantedAt: string; lot: { name: string; farm: { name: string } } };
+  applications: {
+    id: string;
+    code: string;
+    appliedAt: string;
+    notes?: string;
+    totalCost: string;
+    items: { id: string; quantity: string; averageCost: string; totalCost: string; product: { name: string; baseUnit: string } }[];
+  }[];
+  expenses: { id: string; occurredAt: string; description: string; amount: string }[];
+  applicationTotal: string;
+  expenseTotal: string;
+  totalCost: string;
+};
 
 @Component({
   selector: 'ac-reports-panel',
@@ -40,6 +55,35 @@ type Report = {
         aria-label="Hasta"
       /><button [disabled]="!cropId">Consultar reporte</button>
     </form>
+    @if (detailed) {
+      <section class="detailed-report" id="detailed-cost-report">
+        <header class="print-heading">
+          <div><p class="eyebrow">REPORTE DETALLADO DE COSTOS</p><h3>{{ detailed.crop.lot.farm.name }} · {{ detailed.crop.lot.name }} · {{ detailed.crop.name }}</h3></div>
+          <button type="button" class="no-print" (click)="printDetailedReport()">Imprimir / Guardar PDF</button>
+        </header>
+        <p class="period">Período: {{ startDate || 'Inicio del ciclo' }} — {{ endDate || 'Actualidad' }}</p>
+        <h4>Aplicaciones</h4>
+        @if (detailed.applications.length) {
+          @for (application of detailed.applications; track application.id) {
+            <article class="application-block">
+              <div class="application-title"><span><strong>{{ application.code }}</strong> · {{ application.appliedAt | slice: 0 : 10 }}</span><strong>₡{{ application.totalCost }}</strong></div>
+              @if (application.notes) { <p class="notes">Detalle: {{ application.notes }}</p> }
+              <table><thead><tr><th>Producto aplicado</th><th>Cantidad</th><th>Precio unitario</th><th>Total línea</th></tr></thead><tbody>
+                @for (item of application.items; track item.id) { <tr><td>{{ item.product.name }}</td><td>{{ item.quantity }} {{ unitLabel(item.product.baseUnit) }}</td><td>₡{{ item.averageCost }}</td><td>₡{{ item.totalCost }}</td></tr> }
+              </tbody><tfoot><tr><th colspan="3">Total de aplicación</th><th>₡{{ application.totalCost }}</th></tr></tfoot></table>
+            </article>
+          }
+        } @else { <p class="empty">No hay aplicaciones registradas en este período.</p> }
+        <p class="section-total"><span>Total aplicaciones</span><strong>₡{{ detailed.applicationTotal }}</strong></p>
+        <h4>Gastos directos</h4>
+        @if (detailed.expenses.length) {
+          <table><thead><tr><th>Fecha</th><th>Detalle</th><th>Monto</th></tr></thead><tbody>
+            @for (expense of detailed.expenses; track expense.id) { <tr><td>{{ expense.occurredAt | slice: 0 : 10 }}</td><td>{{ expense.description }}</td><td>₡{{ expense.amount }}</td></tr> }
+          </tbody><tfoot><tr><th colspan="2">Total gastos</th><th>₡{{ detailed.expenseTotal }}</th></tr></tfoot></table>
+        } @else { <p class="empty">No hay gastos registrados en este período.</p> }
+        <p class="grand-total"><span>Total de costos del período</span><strong>₡{{ detailed.totalCost }}</strong></p>
+      </section>
+    }
     @if (report) {
       <div class="modal-backdrop" role="presentation">
         <section class="modal-card report-modal" role="dialog" aria-modal="true" aria-label="Reporte de ciclo">
@@ -161,6 +205,18 @@ type Report = {
       margin: 5px 0;
       color: #153b24;
     }
+    .detailed-report { margin-top: 26px; padding: 24px; border: 1px solid #dce8de; border-radius: 12px; }
+    .print-heading, .application-title, .section-total, .grand-total { display: flex; justify-content: space-between; gap: 16px; align-items: start; }
+    .print-heading h3 { margin: 3px 0 0; }
+    .period, .notes, .empty { color: #52725c; }
+    .detailed-report h4 { margin: 28px 0 8px; color: #39704a; }
+    .application-block { margin: 14px 0; padding: 14px; border: 1px solid #e3ece4; border-radius: 9px; break-inside: avoid; }
+    .application-block table, .detailed-report > table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    .application-block th, .application-block td, .detailed-report > table th, .detailed-report > table td { padding: 8px; border-bottom: 1px solid #e3ece4; text-align: left; }
+    .application-block th:last-child, .application-block td:last-child, .detailed-report > table th:last-child, .detailed-report > table td:last-child { text-align: right; }
+    .section-total, .grand-total { margin: 12px 0; padding-top: 10px; border-top: 1px solid #dce8de; }
+    .grand-total { padding: 16px; border: 0; border-radius: 9px; background: #eaf6ed; font-size: 1.12rem; }
+    @media print { .no-print, .workspace > h2, .workspace > form, .modal-backdrop { display: none !important; } .workspace, .detailed-report { margin: 0; padding: 0; border: 0; box-shadow: none; } }
     @media (max-width: 700px) {
       .workspace form,
       .profit-grid {
@@ -175,6 +231,8 @@ export class ReportsPanelComponent {
   startDate = '';
   endDate = '';
   report?: Report;
+  detailed?: DetailedCostReport;
+  private readonly apiBaseUrl = window.location.port === '4201' ? 'http://localhost:3001/api/v1' : 'http://localhost:3000/api/v1';
   constructor(
     private http: HttpClient,
     private cdr: ChangeDetectorRef,
@@ -185,7 +243,7 @@ export class ReportsPanelComponent {
           name: string;
           lots: { name: string; crops: { id: string; name: string; plantedAt: string; plantedPlants: number; isActive: boolean }[] }[];
         }[]
-      >('http://localhost:3000/api/v1/agriculture/farms')
+      >(this.apiBaseUrl + '/agriculture/farms')
       .subscribe((farms) => {
         this.targets = farms.flatMap((f) =>
           f.lots.flatMap((l) =>
@@ -203,9 +261,11 @@ export class ReportsPanelComponent {
     const params = new URLSearchParams({ cropId: this.cropId });
     if (this.startDate) params.set('startDate', this.startDate);
     if (this.endDate) params.set('endDate', this.endDate);
-    this.http.get<Report>(`http://localhost:3000/api/v1/finance/crop-profitability?${params}`).subscribe((report) => {
-      this.report = report;
+    this.http.get<DetailedCostReport>(`${this.apiBaseUrl}/finance/crop-detailed-costs?${params}`).subscribe((detailed) => {
+      this.detailed = detailed;
       this.cdr.detectChanges();
     });
   }
+  printDetailedReport() { window.print(); }
+  unitLabel(unit: string) { return unit === 'ML' ? 'mL' : unit === 'G' ? 'g' : 'unidades'; }
 }

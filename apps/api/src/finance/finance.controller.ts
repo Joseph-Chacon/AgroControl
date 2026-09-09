@@ -203,6 +203,13 @@ export class FinanceController {
     const range = this.dateRange(startDate, endDate);
     return this.buildCropReport(cropId, range);
   }
+  @Get('crop-detailed-costs') cropDetailedCosts(
+    @Query('cropId') cropId: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
+    return this.buildDetailedCostReport(cropId, this.dateRange(startDate, endDate));
+  }
   @Get('lot-profitability') async lotProfitability(@Query('lotId') lotId: string) {
     const [lot, applications, expenses, transport, harvestItems, sales] = await Promise.all([
       this.prisma.lot.findUnique({ where: { id: lotId }, include: { farm: true, crops: true } }),
@@ -282,6 +289,33 @@ export class FinanceController {
       realizedProfit: realizedRevenue.minus(totalCost),
       estimatedProfitabilityPercent: harvestValue.isZero() ? 0 : harvestValue.minus(totalCost).div(harvestValue).mul(100),
       realizedProfitabilityPercent: realizedRevenue.isZero() ? 0 : realizedRevenue.minus(totalCost).div(realizedRevenue).mul(100),
+    };
+  }
+
+  private async buildDetailedCostReport(cropId: string, range?: Prisma.DateTimeFilter) {
+    if (!cropId) throw new BadRequestException('Debe seleccionar un cultivo.');
+    const [crop, applications, expenses] = await Promise.all([
+      this.prisma.crop.findUniqueOrThrow({ where: { id: cropId }, include: { lot: { include: { farm: true } } } }),
+      this.prisma.application.findMany({
+        where: { cropId, isVoided: false, ...(range ? { appliedAt: range } : {}) },
+        include: { items: { include: { product: true } } },
+        orderBy: { appliedAt: 'asc' },
+      }),
+      this.prisma.expense.findMany({
+        where: { cropId, isVoided: false, ...(range ? { occurredAt: range } : {}) },
+        orderBy: { occurredAt: 'asc' },
+      }),
+    ]);
+    const applicationTotal = applications.reduce((sum, application) => sum.plus(application.totalCost), new Prisma.Decimal(0));
+    const expenseTotal = expenses.reduce((sum, expense) => sum.plus(expense.amount), new Prisma.Decimal(0));
+    return {
+      crop,
+      period: { startDate: range?.gte ?? null, endDate: range?.lt ?? null },
+      applications,
+      expenses,
+      applicationTotal,
+      expenseTotal,
+      totalCost: applicationTotal.plus(expenseTotal),
     };
   }
 
