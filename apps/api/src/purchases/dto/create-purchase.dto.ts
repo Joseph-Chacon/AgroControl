@@ -1,10 +1,10 @@
 import { Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsDateString, IsOptional, IsString, IsUUID, Min, ValidateNested } from 'class-validator';
+import { ArrayMinSize, IsArray, IsDateString, IsInt, IsOptional, IsUUID, Min, ValidateNested } from 'class-validator';
 
 class PurchaseItemDto {
   @IsUUID() productId!: string;
-  @Type(() => Number) @Min(0.0001) quantity!: number;
-  @Type(() => Number) @Min(0.01) totalCost!: number;
+  @Type(() => Number) @IsInt() @Min(1) packageUnits!: number;
+  @Type(() => Number) @Min(0.01) unitPrice!: number;
 }
 export class CreatePurchaseDto {
   @IsUUID() supplierId!: string;

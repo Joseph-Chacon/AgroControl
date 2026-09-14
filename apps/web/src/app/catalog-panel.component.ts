@@ -1,8 +1,9 @@
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { ChangeDetectorRef, Component } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 
-type Product = { id: string; name: string; baseUnit: string; isActive: boolean };
+type Product = { id: string; name: string; baseUnit: string; packageQuantity: string; minStock: string; isActive: boolean };
 type Supplier = { id: string; name: string; phone?: string; email?: string };
 type Customer = { id: string; name: string };
 type Crop = { id: string; name: string; isActive: boolean };
@@ -11,7 +12,7 @@ type Farm = { id: string; name: string; lots: Lot[] };
 @Component({
   selector: 'ac-catalog-panel',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, FormsModule],
   template: `<section class="workspace">
     <h2>Administración de catálogos</h2>
     <p>Editar o desactivar conserva el historial; no elimina datos.</p>
@@ -20,7 +21,7 @@ type Farm = { id: string; name: string; lots: Lot[] };
       <tbody>
         @for (p of products; track p.id) {
           <tr>
-            <td>{{ p.name }} · {{ p.baseUnit }}</td>
+            <td>{{ p.name }} · {{ p.packageQuantity }} {{ unitLabel(p.baseUnit) }} por unidad · mínimo {{ p.minStock }}</td>
             <td>
               <div class="catalog-actions">
                 <button class="catalog-button" (click)="editProduct(p)">Editar</button>
@@ -95,6 +96,42 @@ type Farm = { id: string; name: string; lots: Lot[] };
         }
       </article>
     }
+    @if (editingProduct) {
+      <div class="modal-backdrop" role="presentation" (click)="closeProductEditor()">
+        <section class="modal-card product-editor" role="dialog" aria-modal="true" aria-label="Editar producto" (click)="$event.stopPropagation()">
+          <header class="modal-header">
+            <div><p class="eyebrow">PRODUCTO</p><h3>Editar producto</h3></div>
+            <button type="button" class="modal-close" (click)="closeProductEditor()" aria-label="Cerrar">×</button>
+          </header>
+          <form (ngSubmit)="saveProduct()">
+            <label>
+              Nombre
+              <input name="productName" [(ngModel)]="productForm.name" required minlength="2" />
+            </label>
+            <label>
+              Unidad base
+              <select name="productBaseUnit" [(ngModel)]="productForm.baseUnit">
+                <option value="ML">mL</option>
+                <option value="G">g</option>
+                <option value="UND">Unidad</option>
+              </select>
+            </label>
+            <label>
+              Contenido por unidad ({{ unitLabel(productForm.baseUnit) }})
+              <input name="productPackageQuantity" [(ngModel)]="productForm.packageQuantity" type="number" min="0.0001" step="0.0001" required />
+            </label>
+            <label>
+              Existencia mínima ({{ unitLabel(productForm.baseUnit) }})
+              <input name="productMinStock" [(ngModel)]="productForm.minStock" type="number" min="0" step="0.0001" />
+            </label>
+            <div class="modal-footer">
+              <button type="button" class="secondary-button" (click)="closeProductEditor()">Cancelar</button>
+              <button [disabled]="savingProduct">{{ savingProduct ? 'Guardando...' : 'Guardar cambios' }}</button>
+            </div>
+          </form>
+        </section>
+      </div>
+    }
   </section>`,
   styles: `
     .workspace {
@@ -147,6 +184,23 @@ type Farm = { id: string; name: string; lots: Lot[] };
       border: 1px solid #e3ece4;
       border-radius: 8px;
     }
+    .product-editor form {
+      display: grid;
+      gap: 14px;
+    }
+    .product-editor label {
+      display: grid;
+      gap: 6px;
+      color: #31533b;
+      font-weight: 600;
+    }
+    .product-editor input,
+    .product-editor select {
+      padding: 10px;
+      border: 1px solid #bed1c1;
+      border-radius: 8px;
+      font: inherit;
+    }
     @media (max-width: 700px) {
       .catalog-record {
         align-items: flex-start;
@@ -163,6 +217,9 @@ export class CatalogPanelComponent {
   suppliers: Supplier[] = [];
   customers: Customer[] = [];
   farms: Farm[] = [];
+  editingProduct?: Product;
+  productForm = { name: '', baseUnit: 'ML', packageQuantity: 1, minStock: 0 };
+  savingProduct = false;
   constructor(
     private http: HttpClient,
     private cdr: ChangeDetectorRef,
@@ -188,9 +245,41 @@ export class CatalogPanelComponent {
     this.http.patch(`http://localhost:3000/api/v1/${path}/${item.id}`, { name }).subscribe(() => this.load());
   }
   editProduct(p: Product) {
-    const name = window.prompt('Nombre:', p.name);
-    if (!name) return;
-    this.http.patch(`http://localhost:3000/api/v1/products/${p.id}`, { name, baseUnit: p.baseUnit }).subscribe(() => this.load());
+    this.editingProduct = p;
+    this.productForm = {
+      name: p.name,
+      baseUnit: p.baseUnit,
+      packageQuantity: Number(p.packageQuantity),
+      minStock: Number(p.minStock),
+    };
+  }
+  closeProductEditor() {
+    this.editingProduct = undefined;
+    this.savingProduct = false;
+  }
+  saveProduct() {
+    if (!this.editingProduct || !this.productForm.name.trim() || this.productForm.packageQuantity <= 0 || this.productForm.minStock < 0) return;
+    this.savingProduct = true;
+    this.http
+      .patch(`http://localhost:3000/api/v1/products/${this.editingProduct.id}`, {
+        name: this.productForm.name,
+        baseUnit: this.productForm.baseUnit,
+        packageQuantity: this.productForm.packageQuantity,
+        minStock: this.productForm.minStock,
+      })
+      .subscribe({
+        next: () => {
+          this.closeProductEditor();
+          this.load();
+        },
+        error: (error) => {
+          this.savingProduct = false;
+          window.alert(error.error?.message ?? 'No fue posible guardar los cambios del producto.');
+        },
+      });
+  }
+  unitLabel(baseUnit: string) {
+    return baseUnit === 'ML' ? 'mL' : baseUnit === 'G' ? 'g' : 'unidades';
   }
   editSupplier(s: Supplier) {
     const name = window.prompt('Nombre:', s.name);

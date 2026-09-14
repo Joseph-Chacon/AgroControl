@@ -34,8 +34,8 @@ export class PurchasesService {
       throw new BadRequestException('Un producto solo puede aparecer una vez en la compra.');
     const code = await this.sequence.next('PURCHASE', 'CMP');
     return this.prisma.$transaction(async (tx) => {
-      const total = dto.items.reduce((sum, item) => sum + item.totalCost, 0);
       if (!(await tx.supplier.findUnique({ where: { id: dto.supplierId } }))) throw new BadRequestException('Proveedor no encontrado.');
+      const total = dto.items.reduce((sum, item) => sum + item.packageUnits * item.unitPrice, 0);
       const purchase = await tx.purchase.create({
         data: {
           code,
@@ -48,12 +48,22 @@ export class PurchasesService {
         const product = await tx.product.findUnique({ where: { id: item.productId }, include: { inventory: true } });
         if (!product?.inventory) throw new BadRequestException('Producto no encontrado.');
         const before = product.inventory.quantity;
-        const quantity = new Prisma.Decimal(item.quantity);
-        const cost = new Prisma.Decimal(item.totalCost);
+        const packageUnits = new Prisma.Decimal(item.packageUnits);
+        const packageQuantity = product.packageQuantity;
+        const quantity = packageQuantity.mul(packageUnits);
+        const cost = new Prisma.Decimal(item.unitPrice).mul(packageUnits);
         const after = before.plus(quantity);
         const averageCost = before.mul(product.inventory.averageCost).plus(cost).div(after);
         const purchaseItem = await tx.purchaseItem.create({
-          data: { purchaseId: purchase.id, productId: product.id, quantity, totalCost: cost, unitCost: cost.div(quantity) },
+          data: {
+            purchaseId: purchase.id,
+            productId: product.id,
+            quantity,
+            packageUnits: item.packageUnits,
+            packageQuantity,
+            totalCost: cost,
+            unitCost: cost.div(quantity),
+          },
         });
         await tx.inventoryItem.update({
           where: { productId: product.id },

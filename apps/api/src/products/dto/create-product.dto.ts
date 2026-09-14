@@ -10,6 +10,11 @@ export class CreateProductDto {
   @IsEnum(BaseUnit)
   baseUnit!: BaseUnit;
 
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0.0001)
+  packageQuantity!: number;
+
   @IsOptional()
   @Type(() => Number)
   @IsNumber()

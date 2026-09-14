@@ -3,7 +3,12 @@ import { HttpClient } from '@angular/common/http';
 import { ChangeDetectorRef, Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
-type Item = { productId: string; quantity: string; averageCost: string; product: { name: string; baseUnit: string; minStock: string } };
+type Item = {
+  productId: string;
+  quantity: string;
+  averageCost: string;
+  product: { name: string; baseUnit: string; packageQuantity: string; minStock: string };
+};
 type Move = {
   id: string;
   occurredAt: string;
@@ -141,7 +146,8 @@ type InventoryModal = 'create' | 'transform' | 'adjust' | null;
                 <option value="ML">mL</option>
                 <option value="G">g</option>
                 <option value="UND">Unidad</option></select
-              ><input name="min" [(ngModel)]="minStock" type="number" min="0" placeholder="Existencia mínima" />
+              ><input name="packageQuantity" [(ngModel)]="packageQuantity" type="number" min="0.0001" step="0.0001" placeholder="Contenido por unidad" required
+              /><input name="min" [(ngModel)]="minStock" type="number" min="0" placeholder="Existencia mínima" />
               <div class="modal-footer">
                 <button type="button" class="secondary-button" (click)="closeModal()">Cancelar</button><button>Guardar producto</button>
               </div>
@@ -297,6 +303,7 @@ export class InventoryPanelComponent {
   transformationDetail?: Transformation;
   name = '';
   unit = 'ML';
+  packageQuantity: number | null = null;
   minStock: number | null = null;
   adjustProduct = '';
   adjustType = 'INITIAL';
@@ -339,12 +346,18 @@ export class InventoryPanelComponent {
     this.activeModal = null;
   }
   create() {
-    if (!this.name.trim()) return;
+    if (!this.name.trim() || !this.packageQuantity || this.packageQuantity <= 0) return;
     this.http
-      .post('http://localhost:3000/api/v1/products', { name: this.name, baseUnit: this.unit, minStock: this.minStock ?? 0 })
+      .post('http://localhost:3000/api/v1/products', {
+        name: this.name,
+        baseUnit: this.unit,
+        packageQuantity: this.packageQuantity,
+        minStock: this.minStock ?? 0,
+      })
       .subscribe({
         next: () => {
           this.name = '';
+          this.packageQuantity = null;
           this.minStock = null;
           this.closeModal();
           this.load();
@@ -458,7 +471,12 @@ export class InventoryPanelComponent {
     const minStock = Number(value);
     if (!Number.isFinite(minStock) || minStock < 0) return;
     this.http
-      .patch(`http://localhost:3000/api/v1/products/${i.productId}`, { name: i.product.name, baseUnit: i.product.baseUnit, minStock })
+      .patch(`http://localhost:3000/api/v1/products/${i.productId}`, {
+        name: i.product.name,
+        baseUnit: i.product.baseUnit,
+        packageQuantity: i.product.packageQuantity,
+        minStock,
+      })
       .subscribe(() => this.load());
   }
   kardex(i: Item) {

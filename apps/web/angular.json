@@ -31,6 +31,10 @@
         },
         "serve": {
           "builder": "@angular/build:dev-server",
+          "options": {
+            "proxyConfig": "proxy.conf.json",
+            "allowedHosts": true
+          },
           "configurations": {
             "production": { "buildTarget": "agrocontrol-web:build:production" },
             "development": { "buildTarget": "agrocontrol-web:build:development" }

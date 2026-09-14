@@ -13,6 +13,7 @@ import { InventoryPanelComponent } from './inventory-panel.component';
 import { CatalogPanelComponent } from './catalog-panel.component';
 import { AuditPanelComponent } from './audit-panel.component';
 import { DashboardIndicatorsComponent } from './dashboard-indicators.component';
+import { LaborPanelComponent } from './labor-panel.component';
 
 @Component({
   selector: 'ac-root',
@@ -134,7 +135,8 @@ import { DashboardIndicatorsComponent } from './dashboard-indicators.component';
                     <option value="ML">Líquido (mL)</option>
                     <option value="G">Sólido (g)</option>
                     <option value="UND">Unidad</option></select
-                  ><button class="submit" [disabled]="loading">Crear producto</button>
+                  ><input name="productPackageQuantity" [(ngModel)]="productPackageQuantity" type="number" min="0.0001" placeholder="Contenido por unidad" required
+                  /><button class="submit" [disabled]="loading">Crear producto</button>
                 </form>
               } @else {
                 <form (ngSubmit)="createPurchase()">
@@ -388,6 +390,7 @@ export class AppComponent {
   selectedModule = '';
   productName = '';
   baseUnit = 'ML';
+  productPackageQuantity: number | null = null;
   purchaseSupplierId = '';
   purchaseProductId = '';
   purchaseQuantity: number | null = null;
@@ -405,7 +408,8 @@ export class AppComponent {
     { icon: '📦', name: 'Inventario', description: 'Existencias y movimientos.' },
     { icon: '🚚', name: 'Proveedores', description: 'Catálogo de proveedores.' },
     { icon: '🧪', name: 'Aplicaciones', description: 'Registro de insumos usados.' },
-    { icon: '🌱', name: 'Fincas y lotes', description: 'Estructura agrícola.' },
+      { icon: '🌱', name: 'Fincas y lotes', description: 'Estructura agrícola.' },
+      { icon: '👷', name: 'Jornales y pagos', description: 'Horas, costos y pagos de trabajadores.' },
     { icon: '🛒', name: 'Compras', description: 'Ingresos y costos.' },
     { icon: '🌾', name: 'Cosechas', description: 'Producción por calidad.' },
     { icon: '🚛', name: 'Viajes', description: 'Costos de transporte.' },
@@ -427,7 +431,8 @@ export class AppComponent {
   private inventoryRef?: ComponentRef<InventoryPanelComponent>;
   private catalogRef?: ComponentRef<CatalogPanelComponent>;
   private auditRef?: ComponentRef<AuditPanelComponent>;
-  private dashboardIndicatorsRef?: ComponentRef<DashboardIndicatorsComponent>;
+    private dashboardIndicatorsRef?: ComponentRef<DashboardIndicatorsComponent>;
+    private laborRef?: ComponentRef<LaborPanelComponent>;
   constructor(
     private readonly http: HttpClient,
     private readonly cdr: ChangeDetectorRef,
@@ -474,6 +479,8 @@ export class AppComponent {
     if (name === 'Proveedores') this.loadSuppliers();
     if (name === 'Fincas y lotes') this.showAgriculture();
     else this.hideAgriculture();
+    if (name === 'Jornales y pagos') this.showLabor();
+    else this.hideLabor();
     if (name === 'Compras') this.showPurchases();
     else this.hidePurchases();
     if (name === 'Viajes') this.showTransport();
@@ -506,6 +513,7 @@ export class AppComponent {
   closeModule(): void {
     this.selectedModule = '';
     this.hideAgriculture();
+    this.hideLabor();
     this.hideTransport();
     this.hideApplications();
     this.hideReports();
@@ -535,6 +543,22 @@ export class AppComponent {
     this.appRef.detachView(this.agricultureRef.hostView);
     this.agricultureRef.destroy();
     this.agricultureRef = undefined;
+  }
+  private showLabor(): void {
+    if (this.laborRef) return;
+    this.selectedModule = '';
+    this.cdr.detectChanges();
+    const host = document.querySelector('.dashboard');
+    if (!host) return;
+    this.laborRef = createComponent(LaborPanelComponent, { environmentInjector: this.injector });
+    this.appRef.attachView(this.laborRef.hostView);
+    host.appendChild(this.laborRef.location.nativeElement);
+  }
+  private hideLabor(): void {
+    if (!this.laborRef) return;
+    this.appRef.detachView(this.laborRef.hostView);
+    this.laborRef.destroy();
+    this.laborRef = undefined;
   }
   private showTransport(): void {
     if (this.transportRef) return;
@@ -728,9 +752,16 @@ export class AppComponent {
   }
   createProduct(): void {
     this.loading = true;
-    this.http.post('http://localhost:3000/api/v1/products', { name: this.productName, baseUnit: this.baseUnit }).subscribe({
+    this.http
+      .post('http://localhost:3000/api/v1/products', {
+        name: this.productName,
+        baseUnit: this.baseUnit,
+        packageQuantity: this.productPackageQuantity,
+      })
+      .subscribe({
       next: () => {
         this.productName = '';
+        this.productPackageQuantity = null;
         this.loading = false;
         this.loadInventory();
       },
@@ -739,7 +770,7 @@ export class AppComponent {
         this.isError = true;
         this.message = 'No fue posible crear el producto.';
       },
-    });
+      });
   }
   createPurchase(): void {
     if (!this.purchaseSupplierId || !this.purchaseProductId || !this.purchaseQuantity || !this.purchaseCost) return;

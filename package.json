@@ -9,6 +9,7 @@
     "build": "pnpm -r build",
     "test": "pnpm -r test",
     "db:generate": "pnpm --filter @agrocontrol/api prisma:generate",
-    "db:migrate": "pnpm --filter @agrocontrol/api prisma:migrate"
+    "db:migrate": "pnpm --filter @agrocontrol/api prisma:migrate",
+    "tunnel:run": "cloudflared --config cloudflared/config.yml tunnel run"
   }
 }

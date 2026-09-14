@@ -123,6 +123,7 @@ model Product {
   code                  String                        @unique
   name                  String
   baseUnit              BaseUnit
+  packageQuantity       Decimal                       @default(1) @db.Decimal(18, 4)
   minStock              Decimal                       @default(0) @db.Decimal(18, 4)
   isActive              Boolean                       @default(true)
   createdAt             DateTime                      @default(now())
@@ -375,14 +376,16 @@ model Supplier {
 }
 
 model PurchaseItem {
-  id         String   @id @default(uuid()) @db.Uuid
-  purchaseId String   @db.Uuid
-  productId  String   @db.Uuid
-  quantity   Decimal  @db.Decimal(18, 4)
-  totalCost  Decimal  @db.Decimal(18, 2)
-  unitCost   Decimal  @db.Decimal(18, 6)
-  purchase   Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
-  product    Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  id              String   @id @default(uuid()) @db.Uuid
+  purchaseId      String   @db.Uuid
+  productId       String   @db.Uuid
+  quantity        Decimal  @db.Decimal(18, 4)
+  packageUnits    Int      @default(1)
+  packageQuantity Decimal  @default(1) @db.Decimal(18, 4)
+  totalCost       Decimal  @db.Decimal(18, 2)
+  unitCost        Decimal  @db.Decimal(18, 6)
+  purchase        Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  product         Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
 
   @@index([productId])
   @@map("purchase_items")

@@ -3,15 +3,24 @@ import { HttpClient } from '@angular/common/http';
 import { ChangeDetectorRef, Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 type Supplier = { id: string; name: string };
-type Product = { productId: string; product: { name: string; baseUnit: string } };
-type Line = { productId: string; name: string; quantity: number; totalCost: number };
+type Product = { productId: string; product: { name: string; baseUnit: string; packageQuantity: string } };
+type Line = {
+  productId: string;
+  name: string;
+  baseUnit: string;
+  packageUnits: number;
+  packageQuantity: number;
+  quantity: number;
+  unitPrice: number;
+  totalCost: number;
+};
 type Purchase = {
   id: string;
   code: string;
   receivedAt: string;
   total: string;
   supplier: Supplier;
-  items: { product: { name: string; baseUnit: string }; quantity: string; totalCost: string }[];
+  items: { product: { name: string; baseUnit: string }; quantity: string; packageUnits: number; packageQuantity: string; totalCost: string }[];
 };
 type SupplierReport = { id: string; name: string; purchaseCount: number; totalPurchased: string };
 @Component({
@@ -29,14 +38,20 @@ type SupplierReport = { id: string; name: string; purchaseCount: number; totalPu
       ><select name="product" [(ngModel)]="productId">
         <option value="" disabled>Producto</option>
         @for (product of inventory; track product.productId) {
-          <option [value]="product.productId">{{ product.product.name }} ({{ product.product.baseUnit }})</option>
+          <option [value]="product.productId">{{ product.product.name }} ({{ product.product.packageQuantity }} {{ product.product.baseUnit }} por unidad)</option>
         }</select
-      ><input name="quantity" [(ngModel)]="quantity" type="number" min="0.0001" placeholder="Cantidad" /><input
-        name="totalCost"
-        [(ngModel)]="totalCost"
+      ><input name="packageUnits" [(ngModel)]="packageUnits" type="number" min="1" step="1" placeholder="Unidades compradas" required /><input
+        name="quantity"
+        [value]="selectedQuantity"
+        type="text"
+        [placeholder]="selectedProduct ? 'Cantidad total (' + selectedProduct.product.baseUnit + ')' : 'Cantidad total'"
+        readonly
+      /><input
+        name="unitPrice"
+        [(ngModel)]="unitPrice"
         type="number"
         min="0.01"
-        placeholder="Costo total (₡)"
+        placeholder="Precio por unidad (₡)"
       /><button>Agregar producto</button>
     </form>
     <table>
@@ -52,8 +67,8 @@ type SupplierReport = { id: string; name: string; purchaseCount: number; totalPu
         @for (line of lines; track line.productId) {
           <tr>
             <td>{{ line.name }}</td>
-            <td>{{ line.quantity }}</td>
-            <td>₡{{ line.totalCost }}</td>
+            <td>{{ line.packageUnits }} × {{ line.packageQuantity }} {{ line.baseUnit }} = {{ line.quantity }} {{ line.baseUnit }}</td>
+            <td>₡{{ line.unitPrice }} c/u · ₡{{ line.totalCost }}</td>
             <td><button type="button" (click)="remove(line.productId)">Quitar</button></td>
           </tr>
         }
@@ -120,7 +135,7 @@ type SupplierReport = { id: string; name: string; purchaseCount: number; totalPu
           </header>
           <h3>{{ detail.code }} · {{ detail.supplier.name }}</h3>
           @for (item of detail.items; track item.product.name) {
-            <p>{{ item.product.name }}: {{ item.quantity }} {{ item.product.baseUnit }} · ₡{{ item.totalCost }}</p>
+            <p>{{ item.product.name }}: {{ item.packageUnits }} × {{ item.packageQuantity }} {{ item.product.baseUnit }} = {{ item.quantity }} {{ item.product.baseUnit }} · ₡{{ item.totalCost }}</p>
           }
           <div class="modal-footer"><button type="button" (click)="detail = undefined">Cerrar</button></div>
         </section>
@@ -172,8 +187,8 @@ export class PurchasesPanelComponent {
   lines: Line[] = [];
   supplierId = '';
   productId = '';
-  quantity: number | null = null;
-  totalCost: number | null = null;
+  packageUnits: number | null = 1;
+  unitPrice: number | null = null;
   detail?: Purchase;
   constructor(
     private http: HttpClient,
@@ -189,15 +204,33 @@ export class PurchasesPanelComponent {
   get total() {
     return this.lines.reduce((sum, line) => sum + line.totalCost, 0);
   }
+  get selectedProduct() {
+    return this.inventory.find((x) => x.productId === this.productId);
+  }
+  get selectedQuantity() {
+    if (!this.selectedProduct || !this.packageUnits || this.packageUnits < 1) return '';
+    return Number(this.selectedProduct.product.packageQuantity) * this.packageUnits;
+  }
   addLine() {
-    const product = this.inventory.find((x) => x.productId === this.productId);
-    if (!product || !this.quantity || !this.totalCost || this.lines.some((x) => x.productId === product.productId)) return;
+    const product = this.selectedProduct;
+    const quantity = this.selectedQuantity;
+    if (!product || !quantity || !this.packageUnits || !this.unitPrice || this.lines.some((x) => x.productId === product.productId)) return;
     this.lines = [
       ...this.lines,
-      { productId: product.productId, name: product.product.name, quantity: this.quantity, totalCost: this.totalCost },
+      {
+        productId: product.productId,
+        name: product.product.name,
+        baseUnit: product.product.baseUnit,
+        packageUnits: this.packageUnits,
+        packageQuantity: Number(product.product.packageQuantity),
+        quantity,
+        unitPrice: this.unitPrice,
+        totalCost: this.packageUnits * this.unitPrice,
+      },
     ];
-    this.quantity = null;
-    this.totalCost = null;
+    this.productId = '';
+    this.packageUnits = 1;
+    this.unitPrice = null;
   }
   remove(productId: string) {
     this.lines = this.lines.filter((x) => x.productId !== productId);
@@ -217,7 +250,7 @@ export class PurchasesPanelComponent {
     this.http
       .post('http://localhost:3000/api/v1/purchases', {
         supplierId: this.supplierId,
-        items: this.lines.map((x) => ({ productId: x.productId, quantity: x.quantity, totalCost: x.totalCost })),
+        items: this.lines.map((x) => ({ productId: x.productId, packageUnits: x.packageUnits, unitPrice: x.unitPrice })),
       })
       .subscribe(() => {
         this.lines = [];
