@@ -254,8 +254,64 @@ model Crop {
   expenses       Expense[]
   sales          Sale[]
   transportTrips TransportTrip[]
+  workEntries    WorkEntry[]
 
   @@map("crops")
+}
+
+model Worker {
+  id         String        @id @default(uuid()) @db.Uuid
+  firstName  String
+  lastName   String
+  phone      String?
+  hourlyRate Decimal       @db.Decimal(18, 2)
+  isActive   Boolean       @default(true)
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+  workEntries WorkEntry[]
+  payments   WorkerPayment[]
+
+  @@index([isActive, lastName, firstName])
+  @@map("workers")
+}
+
+model WorkEntry {
+  id         String   @id @default(uuid()) @db.Uuid
+  workerId   String   @db.Uuid
+  cropId     String   @db.Uuid
+  workDate   DateTime
+  startTime  String
+  endTime    String
+  hours      Decimal  @db.Decimal(6, 2)
+  hourlyRate Decimal  @db.Decimal(18, 2)
+  amount     Decimal  @db.Decimal(18, 2)
+  activity   String?
+  notes      String?
+  isVoided   Boolean  @default(false)
+  voidedAt   DateTime?
+  voidReason String?
+  createdAt  DateTime @default(now())
+  worker     Worker   @relation(fields: [workerId], references: [id], onDelete: Restrict)
+  crop       Crop     @relation(fields: [cropId], references: [id], onDelete: Restrict)
+
+  @@index([workerId, workDate])
+  @@index([cropId, workDate])
+  @@map("work_entries")
+}
+
+model WorkerPayment {
+  id          String   @id @default(uuid()) @db.Uuid
+  workerId    String   @db.Uuid
+  paidAt      DateTime @default(now())
+  periodStart DateTime
+  periodEnd   DateTime
+  amount      Decimal  @db.Decimal(18, 2)
+  notes       String?
+  createdAt   DateTime @default(now())
+  worker      Worker   @relation(fields: [workerId], references: [id], onDelete: Restrict)
+
+  @@index([workerId, periodStart, periodEnd])
+  @@map("worker_payments")
 }
 
 model Application {

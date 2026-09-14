@@ -14,6 +14,7 @@ type Report = {
   applicationCost: string;
   expenseCost: string;
   transportCost: string;
+  laborCost: string;
   totalCost: string;
   estimatedProfit: string;
   realizedProfit: string;
@@ -31,8 +32,10 @@ type DetailedCostReport = {
     items: { id: string; quantity: string; averageCost: string; totalCost: string; product: { name: string; baseUnit: string } }[];
   }[];
   expenses: { id: string; occurredAt: string; description: string; amount: string }[];
+  labor: { id: string; workDate: string; startTime: string; endTime: string; hours: string; amount: string; activity?: string; worker: { firstName: string; lastName: string } }[];
   applicationTotal: string;
   expenseTotal: string;
+  laborTotal: string;
   totalCost: string;
 };
 
@@ -87,6 +90,12 @@ type DetailedCostReport = {
             @for (expense of detailed.expenses; track expense.id) { <tr><td>{{ expense.occurredAt | slice: 0 : 10 }}</td><td>{{ expense.description }}</td><td>₡{{ expense.amount }}</td></tr> }
           </tbody><tfoot><tr><th colspan="2">Total gastos</th><th>₡{{ detailed.expenseTotal }}</th></tr></tfoot></table>
         } @else { <p class="empty">No hay gastos registrados en este período.</p> }
+        <h4>Mano de obra</h4>
+        @if (detailed.labor.length) {
+          <table><thead><tr><th>Fecha</th><th>Trabajador</th><th>Actividad</th><th>Horas</th><th>Monto</th></tr></thead><tbody>
+            @for (entry of detailed.labor; track entry.id) { <tr><td>{{ entry.workDate | slice: 0 : 10 }}</td><td>{{ entry.worker.firstName }} {{ entry.worker.lastName }}</td><td>{{ entry.activity || '—' }}</td><td>{{ entry.hours }}</td><td>₡{{ money(+entry.amount) }}</td></tr> }
+          </tbody><tfoot><tr><th colspan="4">Total mano de obra</th><th>₡{{ detailed.laborTotal }}</th></tr></tfoot></table>
+        } @else { <p class="empty">No hay jornadas registradas en este período.</p> }
         <p class="grand-total"><span>Total de costos del período</span><strong>₡{{ detailed.totalCost }}</strong></p>
       </section>
     }
@@ -131,6 +140,9 @@ type DetailedCostReport = {
             </p>
             <p>
               <span>Transporte</span><strong>₡{{ report.transportCost }}</strong>
+            </p>
+            <p>
+              <span>Mano de obra</span><strong>₡{{ report.laborCost }}</strong>
             </p>
             <p class="total">
               <span>Costo total</span><strong>₡{{ report.totalCost }}</strong>
@@ -311,4 +323,5 @@ export class ReportsPanelComponent {
     });
   }
   unitLabel(unit: string) { return unit === 'ML' ? 'mL' : unit === 'G' ? 'g' : 'unidades'; }
+  money(value: number) { const [integer, decimals] = Math.abs(value).toFixed(2).split('.'); return `${value < 0 ? '-' : ''}${integer.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${decimals}`; }
 }

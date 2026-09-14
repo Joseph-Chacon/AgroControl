@@ -10,6 +10,7 @@ import { InventoryModule } from './inventory/inventory.module';
 import { FinanceModule } from './finance/finance.module';
 import { SuppliersModule } from './suppliers/suppliers.module';
 import { AuditModule } from './audit/audit.module';
+import { LaborModule } from './labor/labor.module';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { AuditModule } from './audit/audit.module';
     FinanceModule,
     SuppliersModule,
     AuditModule,
+    LaborModule,
   ],
   controllers: [HealthController],
 })

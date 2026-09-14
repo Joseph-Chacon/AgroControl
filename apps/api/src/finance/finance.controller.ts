@@ -252,18 +252,20 @@ export class FinanceController {
     }
   }
   @Get('lot-profitability') async lotProfitability(@Query('lotId') lotId: string) {
-    const [lot, applications, expenses, transport, harvestItems, sales] = await Promise.all([
+    const [lot, applications, expenses, transport, harvestItems, sales, labor] = await Promise.all([
       this.prisma.lot.findUnique({ where: { id: lotId }, include: { farm: true, crops: true } }),
       this.prisma.application.aggregate({ where: { lotId, isVoided: false }, _sum: { totalCost: true } }),
       this.prisma.expense.aggregate({ where: { isVoided: false, crop: { lotId } }, _sum: { amount: true } }),
       this.prisma.transportTrip.aggregate({ where: { isVoided: false, crop: { lotId } }, _sum: { amount: true } }),
       this.prisma.harvestItem.aggregate({ where: { harvest: { isVoided: false, crop: { lotId } } }, _sum: { boxes: true, total: true } }),
       this.prisma.sale.aggregate({ where: { isVoided: false, crop: { lotId } }, _sum: { total: true } }),
+      this.prisma.workEntry.findMany({ where: { isVoided: false, crop: { lotId } }, select: { amount: true } }),
     ]);
     const applicationCost = applications._sum.totalCost ?? new Prisma.Decimal(0);
     const expenseCost = expenses._sum.amount ?? new Prisma.Decimal(0);
     const transportCost = transport._sum.amount ?? new Prisma.Decimal(0);
-    const totalCost = applicationCost.plus(expenseCost).plus(transportCost);
+    const laborCost = this.laborCost(labor);
+    const totalCost = applicationCost.plus(expenseCost).plus(transportCost).plus(laborCost);
     const harvestValue = harvestItems._sum.total ?? new Prisma.Decimal(0);
     const salesRevenue = sales._sum.total ?? new Prisma.Decimal(0);
     const realizedRevenue = salesRevenue.isZero() ? harvestValue : salesRevenue;
@@ -276,6 +278,7 @@ export class FinanceController {
       applicationCost,
       expenseCost,
       transportCost,
+      laborCost,
       totalCost,
       estimatedProfit: harvestValue.minus(totalCost),
       realizedProfit: realizedRevenue.minus(totalCost),
@@ -286,7 +289,7 @@ export class FinanceController {
 
   private async buildCropReport(cropId: string, range?: Prisma.DateTimeFilter) {
     if (!cropId) throw new Error('Debe seleccionar un cultivo.');
-    const [crop, applications, expenses, transport, harvestItems, sales] = await Promise.all([
+    const [crop, applications, expenses, transport, harvestItems, sales, labor] = await Promise.all([
       this.prisma.crop.findUniqueOrThrow({ where: { id: cropId }, include: { lot: { include: { farm: true } } } }),
       this.prisma.application.aggregate({
         where: { cropId, isVoided: false, ...(range ? { appliedAt: range } : {}) },
@@ -305,11 +308,13 @@ export class FinanceController {
         _sum: { boxes: true, total: true },
       }),
       this.prisma.sale.aggregate({ where: { cropId, isVoided: false, ...(range ? { soldAt: range } : {}) }, _sum: { total: true } }),
+      this.prisma.workEntry.findMany({ where: { cropId, isVoided: false, ...(range ? { workDate: range } : {}) }, select: { amount: true } }),
     ]);
     const applicationCost = applications._sum.totalCost ?? new Prisma.Decimal(0);
     const expenseCost = expenses._sum.amount ?? new Prisma.Decimal(0);
     const transportCost = transport._sum.amount ?? new Prisma.Decimal(0);
-    const totalCost = applicationCost.plus(expenseCost).plus(transportCost);
+    const laborCost = this.laborCost(labor);
+    const totalCost = applicationCost.plus(expenseCost).plus(transportCost).plus(laborCost);
     const harvestValue = harvestItems._sum.total ?? new Prisma.Decimal(0);
     const salesRevenue = sales._sum.total ?? new Prisma.Decimal(0);
     // El precio por caja confirmado se considera ingreso realizado mientras no exista una venta registrada.
@@ -325,6 +330,7 @@ export class FinanceController {
       applicationCost,
       expenseCost,
       transportCost,
+      laborCost,
       totalCost,
       estimatedProfit: harvestValue.minus(totalCost),
       realizedProfit: realizedRevenue.minus(totalCost),
@@ -335,7 +341,7 @@ export class FinanceController {
 
   private async buildDetailedCostReport(cropId: string, range?: Prisma.DateTimeFilter) {
     if (!cropId) throw new BadRequestException('Debe seleccionar un cultivo.');
-    const [crop, applications, expenses] = await Promise.all([
+    const [crop, applications, expenses, labor] = await Promise.all([
       this.prisma.crop.findUniqueOrThrow({ where: { id: cropId }, include: { lot: { include: { farm: true } } } }),
       this.prisma.application.findMany({
         where: { cropId, isVoided: false, ...(range ? { appliedAt: range } : {}) },
@@ -346,23 +352,34 @@ export class FinanceController {
         where: { cropId, isVoided: false, ...(range ? { occurredAt: range } : {}) },
         orderBy: { occurredAt: 'asc' },
       }),
+      this.prisma.workEntry.findMany({
+        where: { cropId, isVoided: false, ...(range ? { workDate: range } : {}) },
+        include: { worker: true },
+        orderBy: [{ workDate: 'asc' }, { startTime: 'asc' }],
+      }),
     ]);
     const applicationTotal = applications.reduce((sum, application) => sum.plus(application.totalCost), new Prisma.Decimal(0));
     const expenseTotal = expenses.reduce((sum, expense) => sum.plus(expense.amount), new Prisma.Decimal(0));
+    const laborTotal = this.laborCost(labor);
     return {
       crop,
       period: { startDate: range?.gte ?? null, endDate: range?.lt ?? null },
       applications,
       expenses,
+      labor,
       applicationTotal,
       expenseTotal,
-      totalCost: applicationTotal.plus(expenseTotal),
+      laborTotal,
+      totalCost: applicationTotal.plus(expenseTotal).plus(laborTotal),
     };
   }
 
   private detailedCostPdfHtml(report: Awaited<ReturnType<FinanceController['buildDetailedCostReport']>>) {
-    const money = (value: { toString(): string }) =>
-      Number(value.toString()).toLocaleString('es-CR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const money = (value: { toString(): string }) => {
+      const numeric = Number(value.toString());
+      const [integer, decimals] = Math.abs(numeric).toFixed(2).split('.');
+      return `${numeric < 0 ? '-' : ''}${integer.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${decimals}`;
+    };
     const date = (value: Date) => value.toISOString().slice(0, 10);
     const applications = report.applications.length
       ? report.applications
@@ -388,13 +405,20 @@ export class FinanceController {
           )
           .join('')}</tbody><tfoot><tr><th colspan="2">Total gastos</th><th>₡${money(report.expenseTotal)}</th></tr></tfoot></table>`
       : '<p class="empty">No hay gastos registrados en este período.</p>';
+    const labor = report.labor.length
+      ? `<table><thead><tr><th>Fecha</th><th>Trabajador</th><th>Actividad</th><th>Horas</th><th>Monto</th></tr></thead><tbody>${report.labor
+          .map(
+            (entry) => `<tr><td>${date(entry.workDate)}</td><td>${escapeHtml(`${entry.worker.firstName} ${entry.worker.lastName}`)}</td><td>${escapeHtml(entry.activity) || '—'}</td><td>${entry.hours.toString()}</td><td>₡${money(entry.amount)}</td></tr>`,
+          )
+          .join('')}</tbody><tfoot><tr><th colspan="4">Total mano de obra</th><th>₡${money(report.laborTotal)}</th></tr></tfoot></table>`
+      : '<p class="empty">No hay jornadas registradas en este período.</p>';
     return `<!doctype html><html lang="es"><head><meta charset="utf-8"><style>
       * { box-sizing: border-box; } body { color: #183625; font-family: Arial, sans-serif; font-size: 10px; } h1 { margin: 3px 0; font-size: 20px; } h2 { margin: 24px 0 8px; color: #39704a; font-size: 13px; } .eyebrow { margin: 0; color: #39704a; font-size: 9px; font-weight: 700; letter-spacing: .8px; } .meta { margin: 5px 0 18px; color: #55705c; } .application { margin: 10px 0; padding: 10px; border: 1px solid #dce8de; border-radius: 5px; break-inside: avoid; } .application-title, .total { display: flex; justify-content: space-between; gap: 12px; } .application-title span { margin-left: 8px; color: #55705c; } .notes, .empty { color: #55705c; } table { width: 100%; border-collapse: collapse; } .application table { table-layout: fixed; } .product-column { width: 46%; } .quantity-column { width: 18%; } .unit-price-column { width: 18%; } .line-total-column { width: 18%; } th, td { padding: 6px; border-bottom: 1px solid #dce8de; text-align: left; } th { color: #39704a; font-size: 9px; } th:nth-last-child(-n+2), td:nth-last-child(-n+2) { text-align: right; } tfoot th { border-top: 1px solid #98bba1; } .section-total { margin: 10px 0; padding-top: 8px; border-top: 1px solid #98bba1; } .grand-total { margin-top: 18px; padding: 12px; background: #eaf6ed; font-size: 13px; } @media print { thead { display: table-header-group; } }
     </style></head><body>
       <p class="eyebrow">AGROCONTROL · REPORTE DETALLADO DE COSTOS</p><h1>${escapeHtml(report.crop.lot.farm.name)} · ${escapeHtml(report.crop.lot.name)} · ${escapeHtml(report.crop.name)}</h1>
       <p class="meta">Período: ${report.period.startDate ? date(report.period.startDate as Date) : 'Inicio del ciclo'} — ${report.period.endDate ? date(new Date((report.period.endDate as Date).getTime() - 1)) : 'Actualidad'} · Generado: ${date(new Date())}</p>
       <h2>Aplicaciones</h2>${applications}<p class="section-total total"><span>Total aplicaciones</span><strong>₡${money(report.applicationTotal)}</strong></p>
-      <h2>Gastos directos</h2>${expenses}<p class="grand-total total"><span>Total de costos del período</span><strong>₡${money(report.totalCost)}</strong></p>
+      <h2>Gastos directos</h2>${expenses}<h2>Mano de obra</h2>${labor}<p class="grand-total total"><span>Total de costos del período</span><strong>₡${money(report.totalCost)}</strong></p>
     </body></html>`;
   }
 
@@ -408,6 +432,10 @@ export class FinanceController {
       range.lt = end;
     }
     return range;
+  }
+
+  private laborCost(entries: { amount: Prisma.Decimal }[]) {
+    return entries.reduce((sum, entry) => sum.plus(entry.amount), new Prisma.Decimal(0));
   }
 
   private async validCrop(cropId: string, occurredAt: Date) {
