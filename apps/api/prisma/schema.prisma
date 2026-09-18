@@ -179,7 +179,7 @@ model HarvestItem {
   id        String       @id @default(uuid()) @db.Uuid
   harvestId String       @db.Uuid
   grade     HarvestGrade
-  boxes     Int
+  boxes     Decimal      @db.Decimal(18, 6)
   unitPrice Decimal?     @db.Decimal(18, 2)
   total     Decimal?     @db.Decimal(18, 2)
   harvest   Harvest      @relation(fields: [harvestId], references: [id], onDelete: Cascade)

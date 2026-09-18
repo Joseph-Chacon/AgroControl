@@ -11,15 +11,17 @@ type Crop = {
   isActive: boolean;
   lot: { name: string; farm: { name: string } };
 };
-type HarvestLine = { grade: string; label: string; boxes: number | null; unitPrice: number | null };
+type HarvestLine = { grade: string; label: string; boxes: number | null; kilograms: number | null; unitPrice: number | null };
 type Harvest = {
   id: string;
   harvestedAt: string;
   quantity: string;
   crop: Crop;
-  items: { grade: string; boxes: number; unitPrice: string | null; total: string | null }[];
+  items: { grade: string; boxes: number | string; unitPrice: string | null; total: string | null }[];
 };
 type PriceLine = { grade: string; label: string; boxes: number; unitPrice: number | null };
+
+const KILOGRAMS_PER_BOX = 18;
 
 const gradeLines = (): HarvestLine[] =>
   [
@@ -29,7 +31,7 @@ const gradeLines = (): HarvestLine[] =>
     ['BOLITA', 'Bolita'],
     ['RAYADO', 'Rayado'],
     ['ECHADO', 'Echado'],
-  ].map(([grade, label]) => ({ grade, label, boxes: null, unitPrice: null }));
+  ].map(([grade, label]) => ({ grade, label, boxes: null, kilograms: null, unitPrice: null }));
 
 @Component({
   selector: 'ac-harvests-panel',
@@ -51,11 +53,30 @@ const gradeLines = (): HarvestLine[] =>
         <input name="harvestedAt" [(ngModel)]="harvestedAt" type="date" required />
 
         <div class="grades">
-          <div class="grade-heading"><span>Calidad</span><span>Cajas</span><span>Precio por caja (₡)</span><span>Total</span></div>
+          <div class="grade-heading"><span>Calidad</span><span>Cajas</span><span>Kilos</span><span>Precio por caja (₡)</span><span>Total</span></div>
           @for (line of lines; track line.grade) {
             <div class="grade-row">
               <strong>{{ line.label }}</strong>
-              <input [name]="'boxes-' + line.grade" [(ngModel)]="line.boxes" type="number" min="0" placeholder="0" />
+              <input
+                [name]="'boxes-' + line.grade"
+                [(ngModel)]="line.boxes"
+                (ngModelChange)="setBoxes(line, $event)"
+                type="number"
+                min="0"
+                step="0.000001"
+                placeholder="0"
+                aria-label="Cajas equivalentes"
+              />
+              <input
+                [name]="'kilograms-' + line.grade"
+                [(ngModel)]="line.kilograms"
+                (ngModelChange)="setKilograms(line, $event)"
+                type="number"
+                min="0"
+                step="0.001"
+                placeholder="0"
+                aria-label="Kilos cosechados"
+              />
               <input [name]="'price-' + line.grade" [(ngModel)]="line.unitPrice" type="number" min="0" placeholder="Pendiente" />
               <span>{{ line.unitPrice === null ? 'Pendiente' : '₡' + lineTotal(line) }}</span>
             </div>
@@ -84,7 +105,7 @@ const gradeLines = (): HarvestLine[] =>
               <tr>
                 <td>{{ harvest.harvestedAt | slice: 0 : 10 }}</td>
                 <td>{{ harvest.crop.lot.farm.name }} · {{ harvest.crop.lot.name }} · {{ harvest.crop.name }}</td>
-                <td>{{ harvest.quantity }}</td>
+                <td>{{ formatBoxes(harvest.quantity) }} cajas · {{ formatKilograms(harvest.quantity) }} kg</td>
                 <td>{{ isPending(harvest) ? 'Precio pendiente' : '₡' + harvestTotal(harvest) }}</td>
                 <td>
                   <button type="button" (click)="openPrices(harvest)">{{ isPending(harvest) ? 'Agregar precio' : 'Ver precios' }}</button
@@ -99,13 +120,22 @@ const gradeLines = (): HarvestLine[] =>
       }
 
       @if (pricing) {
-        <div class="detail" role="dialog" aria-modal="true" aria-label="Registrar precios de cosecha">
-          <h3>Precios de la cosecha</h3>
-          <p>{{ pricing.crop.lot.farm.name }} · {{ pricing.crop.lot.name }} · {{ pricing.crop.name }}</p>
-          <div class="price-lines">
+        <div class="modal-backdrop" role="presentation" (click)="closePrices()">
+          <section class="modal-card harvest-pricing-modal" role="dialog" aria-modal="true" aria-label="Registrar precios de cosecha" (click)="$event.stopPropagation()">
+            <header class="modal-header">
+              <div>
+                <p class="eyebrow">COSECHA</p>
+                <h3>Registrar precios</h3>
+              </div>
+              <button type="button" class="modal-close" (click)="closePrices()" aria-label="Cerrar">×</button>
+            </header>
+            <p class="modal-description">
+              {{ pricing.crop.lot.farm.name }} · {{ pricing.crop.lot.name }} · {{ pricing.crop.name }}. Indique el precio por caja de cada calidad.
+            </p>
+            <form class="price-lines" (ngSubmit)="savePrices()">
             @for (line of priceLines; track line.grade) {
-              <label
-                ><span>{{ line.label }} — {{ line.boxes }} cajas</span
+              <label class="price-line"
+                ><span><strong>{{ line.label }}</strong><small>{{ formatBoxes(line.boxes) }} cajas · {{ formatKilograms(line.boxes) }} kg</small></span
                 ><input
                   [name]="'update-price-' + line.grade"
                   [(ngModel)]="line.unitPrice"
@@ -114,9 +144,12 @@ const gradeLines = (): HarvestLine[] =>
                   placeholder="Precio por caja (₡)"
               /></label>
             }
-          </div>
-          <button type="button" (click)="savePrices()" [disabled]="!hasPrices">Guardar precios</button>
-          <button type="button" class="secondary" (click)="closePrices()">Cerrar</button>
+              <div class="modal-footer">
+                <button type="button" class="secondary-button" (click)="closePrices()">Cancelar</button>
+                <button type="submit" [disabled]="!hasPrices">Guardar precios</button>
+              </div>
+            </form>
+          </section>
         </div>
       }
     </section>
@@ -150,8 +183,8 @@ const gradeLines = (): HarvestLine[] =>
     .grade-heading,
     .grade-row {
       display: grid;
-      min-width: 620px;
-      grid-template-columns: 1.2fr 1fr 1.4fr 1fr;
+      min-width: 760px;
+      grid-template-columns: 1.2fr 1fr 1fr 1.4fr 1fr;
       align-items: center;
       gap: 10px;
       padding: 10px 12px;
@@ -172,10 +205,16 @@ const gradeLines = (): HarvestLine[] =>
     .total {
       margin: 0;
     }
-    .price-lines {
-      margin-top: 16px;
+    .harvest-pricing-modal {
+      width: min(620px, 100%);
     }
-    .price-lines label {
+    .price-lines {
+      display: grid !important;
+      grid-template-columns: 1fr;
+      gap: 0 !important;
+      margin: 0 !important;
+    }
+    .price-line {
       display: grid;
       grid-template-columns: 1fr 190px;
       align-items: center;
@@ -183,10 +222,28 @@ const gradeLines = (): HarvestLine[] =>
       padding: 10px 0;
       border-bottom: 1px solid #e3ece4;
     }
-    .secondary {
-      margin-left: 8px;
-      background: #eaf6ed !important;
-      color: #1f6339 !important;
+    .price-line small {
+      display: block;
+      margin-top: 3px;
+      color: #52725c;
+    }
+    .price-line input {
+      box-sizing: border-box;
+      width: 100%;
+      padding: 10px;
+      border: 1px solid #bed1c1;
+      border-radius: 8px;
+    }
+    .modal-footer {
+      margin-top: 18px;
+    }
+    @media (max-width: 520px) {
+      .price-line {
+        grid-template-columns: 1fr;
+      }
+      .price-line input {
+        min-width: 0;
+      }
     }
     table {
       width: 100%;
@@ -250,6 +307,26 @@ export class HarvestsPanelComponent {
   lineTotal(line: HarvestLine) {
     return Number(line.boxes || 0) * Number(line.unitPrice || 0);
   }
+  setBoxes(line: HarvestLine, value: number | null) {
+    const boxes = Number(value);
+    line.boxes = Number.isFinite(boxes) && boxes > 0 ? boxes : null;
+    line.kilograms = line.boxes === null ? null : this.round(line.boxes * KILOGRAMS_PER_BOX, 3);
+  }
+  setKilograms(line: HarvestLine, value: number | null) {
+    const kilograms = Number(value);
+    line.kilograms = Number.isFinite(kilograms) && kilograms > 0 ? kilograms : null;
+    line.boxes = line.kilograms === null ? null : this.round(line.kilograms / KILOGRAMS_PER_BOX, 6);
+  }
+  formatBoxes(value: number | string) {
+    return Number(value).toLocaleString('es-CR', { maximumFractionDigits: 6 });
+  }
+  formatKilograms(boxes: number | string) {
+    return (Number(boxes) * KILOGRAMS_PER_BOX).toLocaleString('es-CR', { maximumFractionDigits: 3 });
+  }
+  private round(value: number, decimals: number) {
+    const factor = 10 ** decimals;
+    return Math.round((value + Number.EPSILON) * factor) / factor;
+  }
   harvestTotal(harvest: Harvest) {
     return harvest.items.reduce((sum, item) => sum + Number(item.total || 0), 0);
   }
@@ -286,7 +363,7 @@ export class HarvestsPanelComponent {
     this.priceLines = harvest.items.map((item) => ({
       grade: item.grade,
       label: this.gradeLabel(item.grade),
-      boxes: item.boxes,
+      boxes: Number(item.boxes),
       unitPrice: item.unitPrice === null ? null : Number(item.unitPrice),
     }));
   }

@@ -6,7 +6,6 @@ import {
   IsArray,
   IsDateString,
   IsEnum,
-  IsInt,
   IsOptional,
   IsString,
   IsUUID,
@@ -40,7 +39,7 @@ class SaleDto {
 }
 class HarvestItemDto {
   @IsEnum(HarvestGrade) grade!: HarvestGrade;
-  @Type(() => Number) @IsInt() @Min(1) boxes!: number;
+  @Type(() => Number) @Min(0.000001) boxes!: number;
   @IsOptional() @Type(() => Number) @Min(0) unitPrice?: number;
 }
 class HarvestDto {
