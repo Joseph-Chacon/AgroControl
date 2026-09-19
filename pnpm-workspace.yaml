@@ -19,3 +19,19 @@ allowBuilds:
   msgpackr-extract: true
   prisma: true
   unrs-resolver: true
+minimumReleaseAgeExclude:
+  - js-yaml@5.2.2
+  - deepmerge-ts@8.0.0
+  - mysql2@3.22.0 || 3.23.1
+  - qs@6.15.4 || 6.16.0
+  - fast-uri@3.1.6
+  - multer@2.3.0
+  - '@angular/common@21.2.20'
+  - '@angular/compiler@21.2.20'
+  - '@angular/core@21.2.20'
+overrides:
+  deepmerge-ts@<8.0.0: ^8.0.0
+  js-yaml@>=5.0.0 <=5.2.1: ^5.2.2
+  multer@<2.3.0: ^2.3.0
+  mysql2@<3.22.0: ^3.22.0
+  mysql2@<=3.23.0: ^3.23.1

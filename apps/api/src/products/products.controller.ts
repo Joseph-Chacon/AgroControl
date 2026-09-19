@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import { ApiCreatedResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CreateProductDto } from './dto/create-product.dto';
+import { UpdateProductDto } from './dto/update-product.dto';
 import { ProductsService } from './products.service';
 
 @ApiTags('Productos')
@@ -18,7 +19,7 @@ export class ProductsController {
   create(@Body() dto: CreateProductDto) {
     return this.products.create(dto);
   }
-  @Patch(':id') update(@Param('id') id: string, @Body() dto: CreateProductDto) {
+  @Patch(':id') update(@Param('id') id: string, @Body() dto: UpdateProductDto) {
     return this.products.update(id, dto);
   }
   @Patch(':id/deactivate') deactivate(@Param('id') id: string) {

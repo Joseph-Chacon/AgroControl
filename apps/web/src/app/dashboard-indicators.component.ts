@@ -135,7 +135,7 @@ export class DashboardIndicatorsComponent {
     this.load();
   }
   load() {
-    this.http.get<Indicators>('http://localhost:3000/api/v1/inventory/indicators').subscribe((data) => {
+    this.http.get<Indicators>('/api/v1/inventory/indicators').subscribe((data) => {
       this.data = data;
       this.cdr.detectChanges();
     });

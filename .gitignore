@@ -1,9 +1,11 @@
 node_modules/
+.playwright-browsers/
 dist/
 .angular/
 .env
 .env.*
 !.env.example
+cloudflared/config.yml
 coverage/
 backups/
 generated/

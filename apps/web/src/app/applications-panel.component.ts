@@ -1,15 +1,18 @@
 import { CommonModule } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectorRef, Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { SUPPRESS_ERROR_ALERT } from './app.config';
 type Crop = { lotId: string; cropId: string; label: string };
 type Inv = { productId: string; averageCost: string; product: { name: string; baseUnit: string } };
 type Line = { productId: string; name: string; quantity: number; cost: number };
+type InventoryShortage = { productName: string; availableQuantity: string; requestedQuantity: string; baseUnit: string };
 type App = {
   id: string;
   code: string;
   appliedAt: string;
   totalCost: string;
+  notes?: string;
   lot: { name: string; farm: { name: string } };
   crop?: { name: string };
   items: { product: { name: string; baseUnit: string }; quantity: string; totalCost: string }[];
@@ -72,19 +75,54 @@ type App = {
       </tbody>
     </table>
     @if (detail) {
-      <div class="detail">
-        <h3>{{ detail.code }}</h3>
-        <p>
-          <strong>Finca:</strong> {{ detail.lot.farm.name }} · <strong>Lote:</strong> {{ detail.lot.name }} · <strong>Cultivo:</strong>
-          {{ detail.crop?.name || 'No especificado' }}
-        </p>
-        @for (i of detail.items; track i.product.name) {
+      <div class="modal-backdrop" role="presentation">
+        <section class="modal-card" role="dialog" aria-modal="true" aria-label="Detalle de aplicación">
+          <header class="modal-header">
+            <div>
+              <p class="eyebrow">APLICACIÓN</p>
+              <h3>Detalle de aplicación</h3>
+            </div>
+            <button type="button" class="modal-close" (click)="detail = undefined" aria-label="Cerrar">×</button>
+          </header>
+          <h3>{{ detail.code }}</h3>
           <p>
-            {{ i.product.name }} · {{ i.quantity }}
-            {{ i.product.baseUnit === 'ML' ? 'mL' : i.product.baseUnit === 'G' ? 'g' : 'unidades' }} · ₡{{ i.totalCost }}
+            <strong>Finca:</strong> {{ detail.lot.farm.name }} · <strong>Lote:</strong> {{ detail.lot.name }} · <strong>Cultivo:</strong>
+            {{ detail.crop?.name || 'No especificado' }}
           </p>
-        }
-        <button (click)="detail = undefined">Cerrar</button>
+          @for (i of detail.items; track i.product.name) {
+            <p>
+              {{ i.product.name }} · {{ i.quantity }}
+              {{ i.product.baseUnit === 'ML' ? 'mL' : i.product.baseUnit === 'G' ? 'g' : 'unidades' }} · ₡{{ i.totalCost }}
+            </p>
+          }
+          @if (detail.notes) {
+            <p><strong>Observación:</strong> {{ detail.notes }}</p>
+          }
+          <div class="modal-footer"><button type="button" (click)="detail = undefined">Cerrar</button></div>
+        </section>
+      </div>
+    }
+    @if (inventoryShortage) {
+      <div class="modal-backdrop" role="presentation">
+        <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="inventory-shortage-title">
+          <header class="modal-header">
+            <div>
+              <p class="eyebrow">INVENTARIO INSUFICIENTE</p>
+              <h3 id="inventory-shortage-title">No se pudo guardar la aplicación</h3>
+            </div>
+            <button type="button" class="modal-close" (click)="inventoryShortage = undefined" aria-label="Cerrar">×</button>
+          </header>
+          <p class="modal-description">Ajuste la cantidad aplicada o registre existencias antes de volver a guardar.</p>
+          <table>
+            <thead><tr><th>Producto</th><th>Solicitado</th><th>Existencia actual</th></tr></thead>
+            <tbody><tr>
+              <td>{{ inventoryShortage.productName }}</td>
+              <td>{{ inventoryShortage.requestedQuantity }} {{ unitLabel(inventoryShortage.baseUnit) }}</td>
+              <td>{{ inventoryShortage.availableQuantity }} {{ unitLabel(inventoryShortage.baseUnit) }}</td>
+            </tr></tbody>
+          </table>
+          <div class="modal-footer"><button type="button" (click)="inventoryShortage = undefined">Entendido</button></div>
+        </section>
       </div>
     }
   </section>`,
@@ -100,6 +138,7 @@ export class ApplicationsPanelComponent {
   appliedAt = new Date().toISOString().slice(0, 10);
   notes = '';
   detail?: App;
+  inventoryShortage?: InventoryShortage;
   constructor(
     private http: HttpClient,
     private cdr: ChangeDetectorRef,
@@ -107,7 +146,7 @@ export class ApplicationsPanelComponent {
     this.http
       .get<
         { name: string; lots: { id: string; name: string; crops: { id: string; name: string; isActive: boolean }[] }[] }[]
-      >('http://localhost:3000/api/v1/agriculture/farms')
+      >('/api/v1/agriculture/farms')
       .subscribe((x) => {
         this.crops = x.flatMap((f) =>
           f.lots.flatMap((l) =>
@@ -116,7 +155,7 @@ export class ApplicationsPanelComponent {
         );
         this.cdr.detectChanges();
       });
-    this.http.get<Inv[]>('http://localhost:3000/api/v1/inventory').subscribe((x) => (this.inventory = x));
+    this.http.get<Inv[]>('/api/v1/inventory').subscribe((x) => (this.inventory = x));
     this.load();
   }
   add() {
@@ -137,7 +176,7 @@ export class ApplicationsPanelComponent {
     this.lines = this.lines.filter((x) => x.productId !== id);
   }
   load() {
-    this.http.get<App[]>('http://localhost:3000/api/v1/applications').subscribe((x) => {
+    this.http.get<App[]>('/api/v1/applications').subscribe((x) => {
       this.applications = x;
       this.cdr.detectChanges();
     });
@@ -146,22 +185,31 @@ export class ApplicationsPanelComponent {
     const crop = this.crops.find((x) => x.cropId === this.cropId);
     if (!crop) return;
     this.http
-      .post('http://localhost:3000/api/v1/applications', {
+      .post('/api/v1/applications', {
         lotId: crop.lotId,
         cropId: crop.cropId,
         appliedAt: this.appliedAt,
         notes: this.notes,
         items: this.lines.map((x) => ({ productId: x.productId, quantity: x.quantity })),
-      })
-      .subscribe(() => {
-        this.lines = [];
-        this.notes = '';
-        this.load();
+      }, { context: new HttpContext().set(SUPPRESS_ERROR_ALERT, true) })
+      .subscribe({
+        next: () => {
+          this.lines = [];
+          this.notes = '';
+          this.load();
+        },
+        error: (error: HttpErrorResponse) => {
+          const shortage = error.error?.insufficientInventory as InventoryShortage | undefined;
+          if (shortage) this.inventoryShortage = shortage;
+        },
       });
+  }
+  unitLabel(unit: string) {
+    return unit === 'ML' ? 'mL' : unit === 'G' ? 'g' : 'unidades';
   }
   voidApplication(application: App) {
     const reason = window.prompt('Motivo de anulación:');
     if (!reason || reason.length < 3) return;
-    this.http.patch(`http://localhost:3000/api/v1/applications/${application.id}/void`, { reason }).subscribe(() => this.load());
+    this.http.patch(`/api/v1/applications/${application.id}/void`, { reason }).subscribe(() => this.load());
   }
 }

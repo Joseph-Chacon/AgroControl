@@ -1,8 +1,9 @@
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { ChangeDetectorRef, Component } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 
-type Product = { id: string; name: string; baseUnit: string; isActive: boolean };
+type Product = { id: string; name: string; baseUnit: string; packageQuantity: string; minStock: string; isActive: boolean };
 type Supplier = { id: string; name: string; phone?: string; email?: string };
 type Customer = { id: string; name: string };
 type Crop = { id: string; name: string; isActive: boolean };
@@ -11,7 +12,7 @@ type Farm = { id: string; name: string; lots: Lot[] };
 @Component({
   selector: 'ac-catalog-panel',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, FormsModule],
   template: `<section class="workspace">
     <h2>Administración de catálogos</h2>
     <p>Editar o desactivar conserva el historial; no elimina datos.</p>
@@ -20,8 +21,13 @@ type Farm = { id: string; name: string; lots: Lot[] };
       <tbody>
         @for (p of products; track p.id) {
           <tr>
-            <td>{{ p.name }} · {{ p.baseUnit }}</td>
-            <td><button (click)="editProduct(p)">Editar</button><button (click)="deactivate('products', p.id)">Desactivar</button></td>
+            <td>{{ p.name }} · {{ p.packageQuantity }} {{ unitLabel(p.baseUnit) }} por unidad · mínimo {{ p.minStock }}</td>
+            <td>
+              <div class="catalog-actions">
+                <button class="catalog-button" (click)="editProduct(p)">Editar</button>
+                <button class="catalog-button catalog-button-danger" (click)="deactivate('products', p.id)">Desactivar</button>
+              </div>
+            </td>
           </tr>
         }
       </tbody>
@@ -32,7 +38,12 @@ type Farm = { id: string; name: string; lots: Lot[] };
         @for (s of suppliers; track s.id) {
           <tr>
             <td>{{ s.name }}</td>
-            <td><button (click)="editSupplier(s)">Editar</button><button (click)="deactivate('suppliers', s.id)">Desactivar</button></td>
+            <td>
+              <div class="catalog-actions">
+                <button class="catalog-button" (click)="editSupplier(s)">Editar</button>
+                <button class="catalog-button catalog-button-danger" (click)="deactivate('suppliers', s.id)">Desactivar</button>
+              </div>
+            </td>
           </tr>
         }
       </tbody>
@@ -44,7 +55,10 @@ type Farm = { id: string; name: string; lots: Lot[] };
           <tr>
             <td>{{ c.name }}</td>
             <td>
-              <button (click)="editCustomer(c)">Editar</button><button (click)="deactivate('finance/customers', c.id)">Desactivar</button>
+              <div class="catalog-actions">
+                <button class="catalog-button" (click)="editCustomer(c)">Editar</button>
+                <button class="catalog-button catalog-button-danger" (click)="deactivate('finance/customers', c.id)">Desactivar</button>
+              </div>
             </td>
           </tr>
         }
@@ -53,24 +67,70 @@ type Farm = { id: string; name: string; lots: Lot[] };
     <h3>Fincas, lotes y cultivos</h3>
     @for (f of farms; track f.id) {
       <article>
-        <strong>{{ f.name }}</strong
-        ><button (click)="editName('agriculture/farms', f)">Editar</button
-        ><button (click)="deactivate('agriculture/farms', f.id)">Desactivar</button>
+        <div class="catalog-record">
+          <strong>{{ f.name }}</strong>
+          <div class="catalog-actions">
+            <button class="catalog-button" (click)="editName('agriculture/farms', f)">Editar</button>
+            <button class="catalog-button catalog-button-danger" (click)="deactivate('agriculture/farms', f.id)">Desactivar</button>
+          </div>
+        </div>
         @for (l of f.lots; track l.id) {
-          <p>
-            {{ l.name }} <button (click)="editName('agriculture/lots', l)">Editar</button
-            ><button (click)="deactivate('agriculture/lots', l.id)">Desactivar</button>
-          </p>
+          <div class="catalog-record catalog-record-indent">
+            <span>{{ l.name }}</span>
+            <div class="catalog-actions">
+              <button class="catalog-button" (click)="editName('agriculture/lots', l)">Editar</button>
+              <button class="catalog-button catalog-button-danger" (click)="deactivate('agriculture/lots', l.id)">Desactivar</button>
+            </div>
+          </div>
           @for (c of l.crops; track c.id) {
-            <p>
-              {{ c.name }} <button (click)="editName('agriculture/crops', c)">Editar</button>
-              @if (c.isActive) {
-                <button (click)="closeCrop(c.id)">Finalizar</button>
-              }
-            </p>
+            <div class="catalog-record catalog-record-indent crop-record">
+              <span>{{ c.name }}</span>
+              <div class="catalog-actions">
+                <button class="catalog-button" (click)="editName('agriculture/crops', c)">Editar</button>
+                @if (c.isActive) {
+                  <button class="catalog-button catalog-button-danger" (click)="closeCrop(c.id)">Finalizar</button>
+                }
+              </div>
+            </div>
           }
         }
       </article>
+    }
+    @if (editingProduct) {
+      <div class="modal-backdrop" role="presentation" (click)="closeProductEditor()">
+        <section class="modal-card product-editor" role="dialog" aria-modal="true" aria-label="Editar producto" (click)="$event.stopPropagation()">
+          <header class="modal-header">
+            <div><p class="eyebrow">PRODUCTO</p><h3>Editar producto</h3></div>
+            <button type="button" class="modal-close" (click)="closeProductEditor()" aria-label="Cerrar">×</button>
+          </header>
+          <form (ngSubmit)="saveProduct()">
+            <label>
+              Nombre
+              <input name="productName" [(ngModel)]="productForm.name" required minlength="2" />
+            </label>
+            <label>
+              Unidad base
+              <select name="productBaseUnit" [(ngModel)]="productForm.baseUnit">
+                <option value="ML">mL</option>
+                <option value="G">g</option>
+                <option value="UND">Unidad</option>
+              </select>
+            </label>
+            <label>
+              Contenido por unidad ({{ unitLabel(productForm.baseUnit) }})
+              <input name="productPackageQuantity" [(ngModel)]="productForm.packageQuantity" type="number" min="0.0001" step="0.0001" required />
+            </label>
+            <label>
+              Existencia mínima ({{ unitLabel(productForm.baseUnit) }})
+              <input name="productMinStock" [(ngModel)]="productForm.minStock" type="number" min="0" step="0.0001" />
+            </label>
+            <div class="modal-footer">
+              <button type="button" class="secondary-button" (click)="closeProductEditor()">Cancelar</button>
+              <button [disabled]="savingProduct">{{ savingProduct ? 'Guardando...' : 'Guardar cambios' }}</button>
+            </div>
+          </form>
+        </section>
+      </div>
     }
   </section>`,
   styles: `
@@ -88,14 +148,67 @@ type Farm = { id: string; name: string; lots: Lot[] };
       padding: 8px;
       border-bottom: 1px solid #e3ece4;
     }
-    button {
-      margin-left: 6px;
+    .catalog-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+    .catalog-button {
+      min-height: auto;
+      margin: 0 !important;
+      padding: 7px 12px !important;
+      font-size: 0.84rem;
+      line-height: 1.15;
+    }
+    .catalog-button-danger {
+      background: #b84035 !important;
+    }
+    .catalog-record {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 6px 0;
+    }
+    .catalog-record-indent {
+      padding-left: 10px;
+    }
+    .crop-record {
+      padding-left: 22px;
     }
     article {
       margin: 12px 0;
       padding: 10px;
       border: 1px solid #e3ece4;
       border-radius: 8px;
+    }
+    .product-editor form {
+      display: grid;
+      gap: 14px;
+    }
+    .product-editor label {
+      display: grid;
+      gap: 6px;
+      color: #31533b;
+      font-weight: 600;
+    }
+    .product-editor input,
+    .product-editor select {
+      padding: 10px;
+      border: 1px solid #bed1c1;
+      border-radius: 8px;
+      font: inherit;
+    }
+    @media (max-width: 700px) {
+      .catalog-record {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+      .catalog-actions {
+        justify-content: flex-start;
+      }
     }
   `,
 })
@@ -104,6 +217,9 @@ export class CatalogPanelComponent {
   suppliers: Supplier[] = [];
   customers: Customer[] = [];
   farms: Farm[] = [];
+  editingProduct?: Product;
+  productForm = { name: '', baseUnit: 'ML', packageQuantity: 1, minStock: 0 };
+  savingProduct = false;
   constructor(
     private http: HttpClient,
     private cdr: ChangeDetectorRef,
@@ -111,33 +227,65 @@ export class CatalogPanelComponent {
     this.load();
   }
   load() {
-    this.http.get<Product[]>('http://localhost:3000/api/v1/products').subscribe((x) => (this.products = x));
-    this.http.get<Supplier[]>('http://localhost:3000/api/v1/suppliers').subscribe((x) => (this.suppliers = x));
-    this.http.get<Customer[]>('http://localhost:3000/api/v1/finance/customers').subscribe((x) => (this.customers = x));
-    this.http.get<Farm[]>('http://localhost:3000/api/v1/agriculture/farms').subscribe((x) => {
+    this.http.get<Product[]>('/api/v1/products').subscribe((x) => (this.products = x));
+    this.http.get<Supplier[]>('/api/v1/suppliers').subscribe((x) => (this.suppliers = x));
+    this.http.get<Customer[]>('/api/v1/finance/customers').subscribe((x) => (this.customers = x));
+    this.http.get<Farm[]>('/api/v1/agriculture/farms').subscribe((x) => {
       this.farms = x;
       this.cdr.detectChanges();
     });
   }
   deactivate(path: string, id: string) {
     if (!window.confirm('¿Desactivar este registro?')) return;
-    this.http.patch(`http://localhost:3000/api/v1/${path}/${id}/deactivate`, {}).subscribe(() => this.load());
+    this.http.patch(`/api/v1/${path}/${id}/deactivate`, {}).subscribe(() => this.load());
   }
   editName(path: string, item: { id: string; name: string }) {
     const name = window.prompt('Nuevo nombre:', item.name);
     if (!name || name.trim().length < 2) return;
-    this.http.patch(`http://localhost:3000/api/v1/${path}/${item.id}`, { name }).subscribe(() => this.load());
+    this.http.patch(`/api/v1/${path}/${item.id}`, { name }).subscribe(() => this.load());
   }
   editProduct(p: Product) {
-    const name = window.prompt('Nombre:', p.name);
-    if (!name) return;
-    this.http.patch(`http://localhost:3000/api/v1/products/${p.id}`, { name, baseUnit: p.baseUnit }).subscribe(() => this.load());
+    this.editingProduct = p;
+    this.productForm = {
+      name: p.name,
+      baseUnit: p.baseUnit,
+      packageQuantity: Number(p.packageQuantity),
+      minStock: Number(p.minStock),
+    };
+  }
+  closeProductEditor() {
+    this.editingProduct = undefined;
+    this.savingProduct = false;
+  }
+  saveProduct() {
+    if (!this.editingProduct || !this.productForm.name.trim() || this.productForm.packageQuantity <= 0 || this.productForm.minStock < 0) return;
+    this.savingProduct = true;
+    this.http
+      .patch(`/api/v1/products/${this.editingProduct.id}`, {
+        name: this.productForm.name,
+        baseUnit: this.productForm.baseUnit,
+        packageQuantity: this.productForm.packageQuantity,
+        minStock: this.productForm.minStock,
+      })
+      .subscribe({
+        next: () => {
+          this.closeProductEditor();
+          this.load();
+        },
+        error: (error) => {
+          this.savingProduct = false;
+          window.alert(error.error?.message ?? 'No fue posible guardar los cambios del producto.');
+        },
+      });
+  }
+  unitLabel(baseUnit: string) {
+    return baseUnit === 'ML' ? 'mL' : baseUnit === 'G' ? 'g' : 'unidades';
   }
   editSupplier(s: Supplier) {
     const name = window.prompt('Nombre:', s.name);
     if (!name) return;
     this.http
-      .patch(`http://localhost:3000/api/v1/suppliers/${s.id}`, { name, phone: s.phone || '', email: s.email || undefined })
+      .patch(`/api/v1/suppliers/${s.id}`, { name, phone: s.phone || '', email: s.email || undefined })
       .subscribe(() => this.load());
   }
   editCustomer(c: Customer) {
@@ -146,7 +294,7 @@ export class CatalogPanelComponent {
   closeCrop(id: string) {
     if (!window.confirm('¿Finalizar este ciclo hoy?')) return;
     this.http
-      .patch(`http://localhost:3000/api/v1/agriculture/crops/${id}/remove`, { removedAt: new Date().toISOString() })
+      .patch(`/api/v1/agriculture/crops/${id}/remove`, { removedAt: new Date().toISOString() })
       .subscribe(() => this.load());
   }
 }

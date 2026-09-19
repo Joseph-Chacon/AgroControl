@@ -1,26 +1,29 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { MovementType, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { serializableTransaction } from '../prisma/serializable-transaction';
 import { SequenceService } from '../sequence/sequence.service';
 import { CreateApplicationDto } from './dto/create-application.dto';
+import { pagination } from '../common/pagination';
 @Injectable()
 export class ApplicationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly sequence: SequenceService,
   ) {}
-  findAll() {
+  findAll(page?: string, limit?: string) {
     return this.prisma.application.findMany({
       where: { isVoided: false },
       include: { lot: { include: { farm: true } }, crop: true, items: { include: { product: true } } },
       orderBy: { appliedAt: 'desc' },
+      ...pagination(page, limit),
     });
   }
   async create(dto: CreateApplicationDto) {
     if (new Set(dto.items.map((item) => item.productId)).size !== dto.items.length)
       throw new BadRequestException('Un producto solo puede aparecer una vez.');
     const code = await this.sequence.next('APPLICATION', 'APL');
-    return this.prisma.$transaction(async (tx) => {
+    return serializableTransaction(this.prisma, async (tx) => {
       const appliedAt = dto.appliedAt ? new Date(dto.appliedAt) : new Date();
       const lot = await tx.lot.findUnique({ where: { id: dto.lotId }, include: { farm: true } });
       if (!lot) throw new BadRequestException('Lote no encontrado.');
@@ -52,10 +55,20 @@ export class ApplicationsService {
         after: Prisma.Decimal;
       }[] = [];
       for (const item of dto.items) {
-        const inventory = await tx.inventoryItem.findUnique({ where: { productId: item.productId } });
+        const inventory = await tx.inventoryItem.findUnique({ where: { productId: item.productId }, include: { product: true } });
         if (!inventory) throw new BadRequestException('Producto no encontrado.');
         const quantity = new Prisma.Decimal(item.quantity);
-        if (inventory.quantity.lessThan(quantity)) throw new BadRequestException('Inventario insuficiente para uno de los productos.');
+        if (inventory.quantity.lessThan(quantity)) {
+          throw new BadRequestException({
+            message: `Existencia insuficiente para ${inventory.product.name}.`,
+            insufficientInventory: {
+              productName: inventory.product.name,
+              availableQuantity: inventory.quantity.toString(),
+              requestedQuantity: quantity.toString(),
+              baseUnit: inventory.product.baseUnit,
+            },
+          });
+        }
         costs.push({
           productId: item.productId,
           quantity,
@@ -101,7 +114,7 @@ export class ApplicationsService {
     });
   }
   async void(id: string, reason: string, actorId?: string) {
-    return this.prisma.$transaction(async (tx) => {
+    return serializableTransaction(this.prisma, async (tx) => {
       const application = await tx.application.findUnique({ where: { id }, include: { items: true } });
       if (!application || application.isVoided) throw new BadRequestException('La aplicación no existe o ya fue anulada.');
       for (const item of application.items) {

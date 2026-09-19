@@ -18,5 +18,6 @@
     "strictNullChecks": true,
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true
-  }
+  },
+  "exclude": ["node_modules", "dist", "prisma.config.ts"]
 }

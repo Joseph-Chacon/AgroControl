@@ -8,7 +8,9 @@
     "dev:web": "pnpm --filter @agrocontrol/web start",
     "build": "pnpm -r build",
     "test": "pnpm -r test",
+    "audit:prod": "pnpm audit --prod",
     "db:generate": "pnpm --filter @agrocontrol/api prisma:generate",
-    "db:migrate": "pnpm --filter @agrocontrol/api prisma:migrate"
+    "db:migrate": "pnpm --filter @agrocontrol/api prisma:migrate",
+    "tunnel:run": "cloudflared --config cloudflared/config.yml tunnel run"
   }
 }

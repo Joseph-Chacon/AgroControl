@@ -44,11 +44,20 @@ type Trip = { id: string; tripDate: string; amount: string; notes?: string; crop
       </tbody>
     </table>
     @if (detail) {
-      <div class="detail">
-        <h3>Viaje</h3>
-        <p>{{ detail.notes || 'Sin observación' }}</p>
-        <p>₡{{ detail.amount }}</p>
-        <button (click)="detail = undefined">Cerrar</button>
+      <div class="modal-backdrop" role="presentation">
+        <section class="modal-card" role="dialog" aria-modal="true" aria-label="Detalle de viaje">
+          <header class="modal-header">
+            <div>
+              <p class="eyebrow">VIAJE</p>
+              <h3>Detalle de viaje</h3>
+            </div>
+            <button type="button" class="modal-close" (click)="detail = undefined" aria-label="Cerrar">×</button>
+          </header>
+          <h3>Viaje</h3>
+          <p>{{ detail.notes || 'Sin observación' }}</p>
+          <p>₡{{ detail.amount }}</p>
+          <div class="modal-footer"><button type="button" (click)="detail = undefined">Cerrar</button></div>
+        </section>
       </div>
     }
   </section>`,
@@ -66,7 +75,7 @@ export class TransportPanelComponent {
     private cdr: ChangeDetectorRef,
   ) {
     this.http
-      .get<{ name: string; lots: { name: string; crops: Crop[] }[] }[]>('http://localhost:3000/api/v1/agriculture/farms')
+      .get<{ name: string; lots: { name: string; crops: Crop[] }[] }[]>('/api/v1/agriculture/farms')
       .subscribe((x) => {
         this.crops = x.flatMap((f) => f.lots.flatMap((l) => l.crops.map((c) => ({ ...c, lot: { name: l.name, farm: { name: f.name } } }))));
         this.cdr.detectChanges();
@@ -74,7 +83,7 @@ export class TransportPanelComponent {
     this.load();
   }
   load() {
-    this.http.get<Trip[]>('http://localhost:3000/api/v1/finance/transport-trips').subscribe((x) => {
+    this.http.get<Trip[]>('/api/v1/finance/transport-trips').subscribe((x) => {
       this.trips = x;
       this.cdr.detectChanges();
     });
@@ -82,7 +91,7 @@ export class TransportPanelComponent {
   save() {
     if (!this.cropId || !this.amount) return;
     this.http
-      .post('http://localhost:3000/api/v1/finance/transport-trips', {
+      .post('/api/v1/finance/transport-trips', {
         cropId: this.cropId,
         tripDate: this.tripDate,
         amount: this.amount,
@@ -97,6 +106,6 @@ export class TransportPanelComponent {
   voidTrip(t: Trip) {
     const reason = window.prompt('Motivo de anulación:');
     if (!reason || reason.length < 3) return;
-    this.http.patch(`http://localhost:3000/api/v1/finance/transport-trips/${t.id}/void`, { reason }).subscribe(() => this.load());
+    this.http.patch(`/api/v1/finance/transport-trips/${t.id}/void`, { reason }).subscribe(() => this.load());
   }
 }

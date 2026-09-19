@@ -37,11 +37,33 @@ model User {
   firstName    String
   lastName     String
   isActive     Boolean    @default(true)
+  sessionVersion Int      @default(0)
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
   roles        UserRole[]
+  authSessions AuthSession[]
 
   @@map("users")
+}
+
+model AuthSession {
+  id        String    @id @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@map("auth_sessions")
+}
+
+model SetupState {
+  key         String   @id
+  completedAt DateTime @default(now())
+
+  @@map("setup_states")
 }
 
 model Role {
@@ -123,6 +145,7 @@ model Product {
   code                  String                        @unique
   name                  String
   baseUnit              BaseUnit
+  packageQuantity       Decimal                       @default(1) @db.Decimal(18, 4)
   minStock              Decimal                       @default(0) @db.Decimal(18, 4)
   isActive              Boolean                       @default(true)
   createdAt             DateTime                      @default(now())
@@ -178,7 +201,7 @@ model HarvestItem {
   id        String       @id @default(uuid()) @db.Uuid
   harvestId String       @db.Uuid
   grade     HarvestGrade
-  boxes     Int
+  boxes     Decimal      @db.Decimal(18, 6)
   unitPrice Decimal?     @db.Decimal(18, 2)
   total     Decimal?     @db.Decimal(18, 2)
   harvest   Harvest      @relation(fields: [harvestId], references: [id], onDelete: Cascade)
@@ -254,8 +277,64 @@ model Crop {
   expenses       Expense[]
   sales          Sale[]
   transportTrips TransportTrip[]
+  workEntries    WorkEntry[]
 
   @@map("crops")
+}
+
+model Worker {
+  id         String        @id @default(uuid()) @db.Uuid
+  firstName  String
+  lastName   String
+  phone      String?
+  hourlyRate Decimal       @db.Decimal(18, 2)
+  isActive   Boolean       @default(true)
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+  workEntries WorkEntry[]
+  payments   WorkerPayment[]
+
+  @@index([isActive, lastName, firstName])
+  @@map("workers")
+}
+
+model WorkEntry {
+  id         String   @id @default(uuid()) @db.Uuid
+  workerId   String   @db.Uuid
+  cropId     String   @db.Uuid
+  workDate   DateTime
+  startTime  String
+  endTime    String
+  hours      Decimal  @db.Decimal(6, 2)
+  hourlyRate Decimal  @db.Decimal(18, 2)
+  amount     Decimal  @db.Decimal(18, 2)
+  activity   String?
+  notes      String?
+  isVoided   Boolean  @default(false)
+  voidedAt   DateTime?
+  voidReason String?
+  createdAt  DateTime @default(now())
+  worker     Worker   @relation(fields: [workerId], references: [id], onDelete: Restrict)
+  crop       Crop     @relation(fields: [cropId], references: [id], onDelete: Restrict)
+
+  @@index([workerId, workDate])
+  @@index([cropId, workDate])
+  @@map("work_entries")
+}
+
+model WorkerPayment {
+  id          String   @id @default(uuid()) @db.Uuid
+  workerId    String   @db.Uuid
+  paidAt      DateTime @default(now())
+  periodStart DateTime
+  periodEnd   DateTime
+  amount      Decimal  @db.Decimal(18, 2)
+  notes       String?
+  createdAt   DateTime @default(now())
+  worker      Worker   @relation(fields: [workerId], references: [id], onDelete: Restrict)
+
+  @@index([workerId, periodStart, periodEnd])
+  @@map("worker_payments")
 }
 
 model Application {
@@ -319,14 +398,16 @@ model Supplier {
 }
 
 model PurchaseItem {
-  id         String   @id @default(uuid()) @db.Uuid
-  purchaseId String   @db.Uuid
-  productId  String   @db.Uuid
-  quantity   Decimal  @db.Decimal(18, 4)
-  totalCost  Decimal  @db.Decimal(18, 2)
-  unitCost   Decimal  @db.Decimal(18, 6)
-  purchase   Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
-  product    Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  id              String   @id @default(uuid()) @db.Uuid
+  purchaseId      String   @db.Uuid
+  productId       String   @db.Uuid
+  quantity        Decimal  @db.Decimal(18, 4)
+  packageUnits    Int      @default(1)
+  packageQuantity Decimal  @default(1) @db.Decimal(18, 4)
+  totalCost       Decimal  @db.Decimal(18, 2)
+  unitCost        Decimal  @db.Decimal(18, 6)
+  purchase        Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  product         Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
 
   @@index([productId])
   @@map("purchase_items")

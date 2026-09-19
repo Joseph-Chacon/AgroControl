@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: agrocontrol-api
+    runtime: node
+    region: oregon
+    plan: free
+    buildCommand: pnpm install --frozen-lockfile && pnpm db:generate && pnpm --filter @agrocontrol/api build
+    startCommand: pnpm --filter @agrocontrol/api exec prisma migrate deploy && pnpm --filter @agrocontrol/api start:prod
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: agrocontrol-db
+          property: connectionString
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: FRONTEND_URL
+        sync: false
+      - key: INITIAL_SETUP_TOKEN
+        sync: false
+      - key: ENABLE_INITIAL_SETUP
+        value: "false"
+
+databases:
+  - name: agrocontrol-db
+    region: oregon
+    plan: free
+    databaseName: agrocontrol
+    user: agrocontrol
+    # No public IP can connect; Render services in this region use the private URL above.
+    ipAllowList: []

@@ -45,11 +45,20 @@ type Expense = { id: string; occurredAt: string; description: string; amount: st
       </tbody>
     </table>
     @if (detail) {
-      <div class="detail">
-        <h3>Gasto</h3>
-        <p>{{ detail.crop.lot.farm.name }} · {{ detail.crop.lot.name }} · {{ detail.crop.name }}</p>
-        <p>{{ detail.description }} · ₡{{ detail.amount }}</p>
-        <button (click)="detail = undefined">Cerrar</button>
+      <div class="modal-backdrop" role="presentation">
+        <section class="modal-card" role="dialog" aria-modal="true" aria-label="Detalle de gasto">
+          <header class="modal-header">
+            <div>
+              <p class="eyebrow">GASTO</p>
+              <h3>Detalle de gasto</h3>
+            </div>
+            <button type="button" class="modal-close" (click)="detail = undefined" aria-label="Cerrar">×</button>
+          </header>
+          <h3>Gasto</h3>
+          <p>{{ detail.crop.lot.farm.name }} · {{ detail.crop.lot.name }} · {{ detail.crop.name }}</p>
+          <p>{{ detail.description }} · ₡{{ detail.amount }}</p>
+          <div class="modal-footer"><button type="button" (click)="detail = undefined">Cerrar</button></div>
+        </section>
       </div>
     }
   </section>`,
@@ -67,7 +76,7 @@ export class ExpensesPanelComponent {
     private cdr: ChangeDetectorRef,
   ) {
     this.http
-      .get<{ name: string; lots: { name: string; crops: Crop[] }[] }[]>('http://localhost:3000/api/v1/agriculture/farms')
+      .get<{ name: string; lots: { name: string; crops: Crop[] }[] }[]>('/api/v1/agriculture/farms')
       .subscribe((x) => {
         this.crops = x.flatMap((f) => f.lots.flatMap((l) => l.crops.map((c) => ({ ...c, lot: { name: l.name, farm: { name: f.name } } }))));
         this.cdr.detectChanges();
@@ -75,7 +84,7 @@ export class ExpensesPanelComponent {
     this.load();
   }
   load() {
-    this.http.get<Expense[]>('http://localhost:3000/api/v1/finance/expenses').subscribe((x) => {
+    this.http.get<Expense[]>('/api/v1/finance/expenses').subscribe((x) => {
       this.expenses = x;
       this.cdr.detectChanges();
     });
@@ -83,7 +92,7 @@ export class ExpensesPanelComponent {
   save() {
     if (!this.cropId || !this.description || !this.amount) return;
     this.http
-      .post('http://localhost:3000/api/v1/finance/expenses', {
+      .post('/api/v1/finance/expenses', {
         cropId: this.cropId,
         occurredAt: this.occurredAt,
         description: this.description,
@@ -102,6 +111,6 @@ export class ExpensesPanelComponent {
       window.alert('El motivo de anulación debe tener al menos 3 caracteres.');
       return;
     }
-    this.http.patch(`http://localhost:3000/api/v1/finance/expenses/${expense.id}/void`, { reason }).subscribe(() => this.load());
+    this.http.patch(`/api/v1/finance/expenses/${expense.id}/void`, { reason }).subscribe(() => this.load());
   }
 }

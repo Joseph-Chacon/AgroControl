@@ -1,0 +1,16 @@
+# Copy this file to cloudflared/config.yml. Do not commit config.yml: it contains
+# your tunnel UUID and the path to its credentials file.
+#
+# Create the tunnel with: cloudflared tunnel create agrocontrol
+# Then replace the values below and create the DNS route as described in README.md.
+tunnel: REPLACE_WITH_TUNNEL_UUID
+credentials-file: C:\\Users\\REPLACE_WITH_YOUR_WINDOWS_USER\\.cloudflared\\REPLACE_WITH_TUNNEL_UUID.json
+
+ingress:
+  # The API is served through the same public hostname as the Angular app.
+  - hostname: agrocontrol.example.com
+    path: ^/api/.*
+    service: http://localhost:3000
+  - hostname: agrocontrol.example.com
+    service: http://localhost:4200
+  - service: http_status:404

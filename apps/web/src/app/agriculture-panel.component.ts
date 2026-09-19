@@ -154,7 +154,7 @@ export class AgriculturePanelComponent {
     this.load();
   }
   load() {
-    this.http.get<Farm[]>('http://localhost:3000/api/v1/agriculture/farms').subscribe({
+    this.http.get<Farm[]>('/api/v1/agriculture/farms').subscribe({
       next: (farms) => {
         this.farms = farms;
         this.cdr.detectChanges();
@@ -163,7 +163,7 @@ export class AgriculturePanelComponent {
   }
   createFarm() {
     this.loading = true;
-    this.http.post('http://localhost:3000/api/v1/agriculture/farms', { name: this.farmName }).subscribe({
+    this.http.post('/api/v1/agriculture/farms', { name: this.farmName }).subscribe({
       next: () => {
         this.farmName = '';
         this.loading = false;
@@ -175,7 +175,7 @@ export class AgriculturePanelComponent {
   createLot(farmId: string) {
     const name = this.lotNames[farmId];
     if (!name) return;
-    this.http.post('http://localhost:3000/api/v1/agriculture/lots', { farmId, name }).subscribe({
+    this.http.post('/api/v1/agriculture/lots', { farmId, name }).subscribe({
       next: () => {
         this.lotNames[farmId] = '';
         this.load();
@@ -187,7 +187,7 @@ export class AgriculturePanelComponent {
       plantedAt = this.cropDates[lotId],
       plantedPlants = this.cropPlants[lotId];
     if (!name || !plantedAt || !plantedPlants) return;
-    this.http.post('http://localhost:3000/api/v1/agriculture/crops', { lotId, name, plantedAt, plantedPlants }).subscribe({
+    this.http.post('/api/v1/agriculture/crops', { lotId, name, plantedAt, plantedPlants }).subscribe({
       next: () => {
         this.cropNames[lotId] = '';
         this.cropDates[lotId] = '';
@@ -199,7 +199,7 @@ export class AgriculturePanelComponent {
   removeCrop(cropId: string) {
     const removedAt = this.cropRemovalDates[cropId] || new Date().toISOString().slice(0, 10);
     this.http
-      .patch(`http://localhost:3000/api/v1/agriculture/crops/${cropId}/remove`, { removedAt })
+      .patch(`/api/v1/agriculture/crops/${cropId}/remove`, { removedAt })
       .subscribe({ next: () => this.load() });
   }
 }

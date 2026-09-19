@@ -3,7 +3,12 @@ import { HttpClient } from '@angular/common/http';
 import { ChangeDetectorRef, Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
-type Item = { productId: string; quantity: string; averageCost: string; product: { name: string; baseUnit: string; minStock: string } };
+type Item = {
+  productId: string;
+  quantity: string;
+  averageCost: string;
+  product: { name: string; baseUnit: string; packageQuantity: string; minStock: string };
+};
 type Move = {
   id: string;
   occurredAt: string;
@@ -44,7 +49,16 @@ type InventoryModal = 'create' | 'transform' | 'adjust' | null;
       </div>
     </div>
 
-    <h3>Existencias actuales</h3>
+    <div class="table-heading">
+      <h3>Búsqueda</h3>
+      <input
+        class="inventory-search"
+        name="inventorySearch"
+        [(ngModel)]="inventorySearch"
+        placeholder="Buscar producto..."
+        aria-label="Buscar producto en inventario"
+      />
+    </div>
     <table>
       <thead>
         <tr>
@@ -56,19 +70,22 @@ type InventoryModal = 'create' | 'transform' | 'adjust' | null;
         </tr>
       </thead>
       <tbody>
-        @for (i of inventory; track i.productId) {
+        @for (i of filteredInventory; track i.productId) {
           <tr [class.low]="isLow(i)">
             <td>{{ i.product.name }}</td>
             <td>{{ i.quantity }} {{ i.product.baseUnit }}</td>
             <td>{{ i.product.minStock || '—' }}</td>
             <td>₡{{ i.averageCost }}</td>
             <td>
-              <button type="button" (click)="setMinimum(i)">Definir mínimo</button><button type="button" (click)="kardex(i)">Kardex</button>
+              <button type="button" (click)="setMinimum(i)">Definir mínimo</button><button type="button" (click)="kardex(i)">Movimientos</button>
             </td>
           </tr>
         }
       </tbody>
     </table>
+    @if (!filteredInventory.length) {
+      <p class="status">No hay productos que coincidan con la búsqueda.</p>
+    }
 
     <h3>Preparaciones recientes</h3>
     @if (transformations.length) {
@@ -129,7 +146,8 @@ type InventoryModal = 'create' | 'transform' | 'adjust' | null;
                 <option value="ML">mL</option>
                 <option value="G">g</option>
                 <option value="UND">Unidad</option></select
-              ><input name="min" [(ngModel)]="minStock" type="number" min="0" placeholder="Existencia mínima" />
+              ><input name="packageQuantity" [(ngModel)]="packageQuantity" type="number" min="0.0001" step="0.0001" placeholder="Contenido por unidad" required
+              /><input name="min" [(ngModel)]="minStock" type="number" min="0" placeholder="Existencia mínima" />
               <div class="modal-footer">
                 <button type="button" class="secondary-button" (click)="closeModal()">Cancelar</button><button>Guardar producto</button>
               </div>
@@ -277,6 +295,7 @@ type InventoryModal = 'create' | 'transform' | 'adjust' | null;
 })
 export class InventoryPanelComponent {
   inventory: Item[] = [];
+  inventorySearch = '';
   transformations: Transformation[] = [];
   movements: Move[] = [];
   activeModal: InventoryModal = null;
@@ -284,6 +303,7 @@ export class InventoryPanelComponent {
   transformationDetail?: Transformation;
   name = '';
   unit = 'ML';
+  packageQuantity: number | null = null;
   minStock: number | null = null;
   adjustProduct = '';
   adjustType = 'INITIAL';
@@ -303,14 +323,18 @@ export class InventoryPanelComponent {
     this.load();
   }
   load() {
-    this.http.get<Item[]>('http://localhost:3000/api/v1/inventory').subscribe((x) => {
+    this.http.get<Item[]>('/api/v1/inventory').subscribe((x) => {
       this.inventory = x;
       this.cdr.detectChanges();
     });
     this.loadTransformations();
   }
+  get filteredInventory() {
+    const search = this.inventorySearch.trim().toLocaleLowerCase();
+    return search ? this.inventory.filter((item) => item.product.name.toLocaleLowerCase().includes(search)) : this.inventory;
+  }
   loadTransformations() {
-    this.http.get<Transformation[]>('http://localhost:3000/api/v1/inventory/transformations').subscribe((x) => {
+    this.http.get<Transformation[]>('/api/v1/inventory/transformations').subscribe((x) => {
       this.transformations = x;
       this.cdr.detectChanges();
     });
@@ -322,12 +346,18 @@ export class InventoryPanelComponent {
     this.activeModal = null;
   }
   create() {
-    if (!this.name.trim()) return;
+    if (!this.name.trim() || !this.packageQuantity || this.packageQuantity <= 0) return;
     this.http
-      .post('http://localhost:3000/api/v1/products', { name: this.name, baseUnit: this.unit, minStock: this.minStock ?? 0 })
+      .post('/api/v1/products', {
+        name: this.name,
+        baseUnit: this.unit,
+        packageQuantity: this.packageQuantity,
+        minStock: this.minStock ?? 0,
+      })
       .subscribe({
         next: () => {
           this.name = '';
+          this.packageQuantity = null;
           this.minStock = null;
           this.closeModal();
           this.load();
@@ -380,7 +410,7 @@ export class InventoryPanelComponent {
       return;
     }
     this.http
-      .post('http://localhost:3000/api/v1/inventory/transformations', {
+      .post('/api/v1/inventory/transformations', {
         outputProductId: this.outputProductId,
         outputQuantity: this.outputQuantity,
         notes: this.transformationNotes,
@@ -401,12 +431,10 @@ export class InventoryPanelComponent {
   voidTransformation(transformation: Transformation) {
     const reason = window.prompt(`Motivo para anular ${transformation.code}:`);
     if (!reason || reason.trim().length < 3) return;
-    this.http
-      .patch(`http://localhost:3000/api/v1/inventory/transformations/${transformation.id}/void`, { reason })
-      .subscribe({
-        next: () => this.load(),
-        error: (error) => window.alert(error.error?.message ?? 'No fue posible anular la preparación.'),
-      });
+    this.http.patch(`/api/v1/inventory/transformations/${transformation.id}/void`, { reason }).subscribe({
+      next: () => this.load(),
+      error: (error) => window.alert(error.error?.message ?? 'No fue posible anular la preparación.'),
+    });
   }
   adjust() {
     const initial = this.adjustType === 'INITIAL';
@@ -415,7 +443,7 @@ export class InventoryPanelComponent {
       return;
     }
     this.http
-      .post('http://localhost:3000/api/v1/inventory/adjustments', {
+      .post('/api/v1/inventory/adjustments', {
         productId: this.adjustProduct,
         type: initial ? 'ADJUSTMENT_IN' : this.adjustType,
         quantity: this.adjustQuantity,
@@ -443,12 +471,17 @@ export class InventoryPanelComponent {
     const minStock = Number(value);
     if (!Number.isFinite(minStock) || minStock < 0) return;
     this.http
-      .patch(`http://localhost:3000/api/v1/products/${i.productId}`, { name: i.product.name, baseUnit: i.product.baseUnit, minStock })
+      .patch(`/api/v1/products/${i.productId}`, {
+        name: i.product.name,
+        baseUnit: i.product.baseUnit,
+        packageQuantity: i.product.packageQuantity,
+        minStock,
+      })
       .subscribe(() => this.load());
   }
   kardex(i: Item) {
     this.detail = i;
-    this.http.get<Move[]>(`http://localhost:3000/api/v1/inventory/movements?productId=${i.productId}`).subscribe((x) => {
+    this.http.get<Move[]>(`/api/v1/inventory/movements?productId=${i.productId}`).subscribe((x) => {
       this.movements = x;
       this.cdr.detectChanges();
     });
