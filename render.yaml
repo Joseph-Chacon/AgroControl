@@ -1,10 +1,10 @@
 services:
   - type: web
-    name: agrocontrol-api
+    name: agrocontrol
     runtime: node
     region: oregon
     plan: free
-    buildCommand: pnpm install --frozen-lockfile && pnpm db:generate && pnpm --filter @agrocontrol/api build
+    buildCommand: pnpm install --frozen-lockfile && pnpm db:generate && pnpm --filter @agrocontrol/web build && pnpm --filter @agrocontrol/api build
     startCommand: pnpm --filter @agrocontrol/api exec prisma migrate deploy && pnpm --filter @agrocontrol/api start:prod
     healthCheckPath: /api/v1/health
     envVars:
