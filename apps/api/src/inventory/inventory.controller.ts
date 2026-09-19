@@ -1,14 +1,19 @@
-import { BadRequestException, Body, Controller, Get, Headers, Param, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { ArrayMinSize, IsArray, IsBoolean, IsEnum, IsOptional, IsString, IsUUID, Min, MinLength, ValidateNested } from 'class-validator';
 import { MovementType, Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { serializableTransaction } from '../prisma/serializable-transaction';
 import { SequenceService } from '../sequence/sequence.service';
+import { CurrentUser } from '../auth/current-user.decorator';
+import { pagination } from '../common/pagination';
 
 class MovementQueryDto {
   @IsOptional() @IsUUID() productId?: string;
+  @IsOptional() @IsString() page?: string;
+  @IsOptional() @IsString() limit?: string;
 }
 class AdjustmentDto {
   @IsUUID() productId!: string;
@@ -41,8 +46,8 @@ export class InventoryController {
   ) {}
   @Get()
   @ApiOperation({ summary: 'Consultar existencias, último costo y costo promedio' })
-  summary() {
-    return this.prisma.inventoryItem.findMany({ include: { product: true }, orderBy: { product: { name: 'asc' } } });
+  summary(@Query('page') page?: string, @Query('limit') limit?: string) {
+    return this.prisma.inventoryItem.findMany({ include: { product: true }, orderBy: { product: { name: 'asc' } }, ...pagination(page, limit) });
   }
   @Get('indicators')
   @ApiOperation({ summary: 'Consultar indicadores y alertas de inventario mínimo' })
@@ -69,34 +74,36 @@ export class InventoryController {
   }
   @Get('movements')
   @ApiOperation({ summary: 'Consultar kardex de movimientos de inventario' })
-  movements(@Query() query: MovementQueryDto) {
+  movements(@Query() query: MovementQueryDto, @Query('page') page?: string, @Query('limit') limit?: string) {
     return this.prisma.inventoryMovement.findMany({
       where: query.productId ? { productId: query.productId } : {},
       include: { product: true },
       orderBy: { occurredAt: 'desc' },
+      ...pagination(page, limit),
     });
   }
   @Get('transformations')
   @ApiOperation({ summary: 'Listar preparaciones o transformaciones de inventario' })
-  transformations() {
+  transformations(@Query('page') page?: string, @Query('limit') limit?: string) {
     return this.prisma.inventoryTransformation.findMany({
       where: { isVoided: false },
       include: { outputProduct: true, items: { include: { product: true } } },
       orderBy: { createdAt: 'desc' },
+      ...pagination(page, limit),
     });
   }
   @Get(':productId')
   @ApiOperation({ summary: 'Consultar inventario y kardex de un producto' })
-  detail(@Param('productId') productId: string) {
+  detail(@Param('productId') productId: string, @Query('page') page?: string, @Query('limit') limit?: string) {
     return Promise.all([
       this.prisma.inventoryItem.findUnique({ where: { productId }, include: { product: true } }),
-      this.prisma.inventoryMovement.findMany({ where: { productId }, orderBy: { occurredAt: 'desc' } }),
+      this.prisma.inventoryMovement.findMany({ where: { productId }, orderBy: { occurredAt: 'desc' }, ...pagination(page, limit) }),
     ]);
   }
   @Post('adjustments')
   @ApiOperation({ summary: 'Ajustar inventario con motivo y movimiento trazable' })
-  async adjust(@Body() dto: AdjustmentDto, @Headers('x-agrocontrol-actor') actorId?: string) {
-    return this.prisma.$transaction(async (tx) => {
+  async adjust(@Body() dto: AdjustmentDto, @CurrentUser('sub') actorId: string) {
+    return serializableTransaction(this.prisma, async (tx) => {
       const inventory = await tx.inventoryItem.findUnique({ where: { productId: dto.productId } });
       if (!inventory) throw new BadRequestException('El producto seleccionado no existe o no tiene inventario inicializado.');
       if (dto.isInitial && dto.type !== MovementType.ADJUSTMENT_IN)
@@ -141,13 +148,13 @@ export class InventoryController {
   }
   @Post('transformations')
   @ApiOperation({ summary: 'Combinar insumos y registrar el producto obtenido con su costo real' })
-  async transform(@Body() dto: CreateTransformationDto, @Headers('x-agrocontrol-actor') actorId?: string) {
+  async transform(@Body() dto: CreateTransformationDto, @CurrentUser('sub') actorId: string) {
     if (new Set(dto.items.map((item) => item.productId)).size !== dto.items.length)
       throw new BadRequestException('Un producto origen solo puede aparecer una vez.');
     if (dto.items.some((item) => item.productId === dto.outputProductId))
       throw new BadRequestException('El producto obtenido no puede utilizarse como insumo de la misma preparación.');
     const code = await this.sequence.next('INVENTORY_TRANSFORMATION', 'PRE');
-    return this.prisma.$transaction(async (tx) => {
+    return serializableTransaction(this.prisma, async (tx) => {
       const output = await tx.product.findUnique({ where: { id: dto.outputProductId }, include: { inventory: true } });
       if (!output?.isActive || !output.inventory) throw new BadRequestException('El producto obtenido no existe o está inactivo.');
       const inputs = await Promise.all(
@@ -232,8 +239,8 @@ export class InventoryController {
   }
   @Patch('transformations/:id/void')
   @ApiOperation({ summary: 'Anular una preparación y devolver los insumos al inventario' })
-  async voidTransformation(@Param('id') id: string, @Body() dto: VoidTransformationDto, @Headers('x-agrocontrol-actor') actorId?: string) {
-    return this.prisma.$transaction(async (tx) => {
+  async voidTransformation(@Param('id') id: string, @Body() dto: VoidTransformationDto, @CurrentUser('sub') actorId: string) {
+    return serializableTransaction(this.prisma, async (tx) => {
       const transformation = await tx.inventoryTransformation.findUnique({
         where: { id },
         include: { outputProduct: { include: { inventory: true } }, items: { include: { product: { include: { inventory: true } } } } },

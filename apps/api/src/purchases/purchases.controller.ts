@@ -1,8 +1,9 @@
-import { Body, Controller, Get, Headers, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsString, MinLength } from 'class-validator';
 import { CreatePurchaseDto } from './dto/create-purchase.dto';
 import { PurchasesService } from './purchases.service';
+import { CurrentUser } from '../auth/current-user.decorator';
 
 class VoidPurchaseDto {
   @IsString() @MinLength(3) reason!: string;
@@ -14,8 +15,8 @@ export class PurchasesController {
   constructor(private readonly purchases: PurchasesService) {}
   @Get()
   @ApiOperation({ summary: 'Listar compras; permite filtrar por supplierId' })
-  findAll(@Query('supplierId') supplierId?: string) {
-    return this.purchases.findAll(supplierId);
+  findAll(@Query('supplierId') supplierId?: string, @Query('page') page?: string, @Query('limit') limit?: string) {
+    return this.purchases.findAll(supplierId, page, limit);
   }
   @Get('report/by-supplier')
   @ApiOperation({ summary: 'Total de compras agrupado por proveedor' })
@@ -29,7 +30,7 @@ export class PurchasesController {
   }
   @Patch(':id/void')
   @ApiOperation({ summary: 'Anular compra y reversar inventario cuando sea posible' })
-  void(@Param('id') id: string, @Body() dto: VoidPurchaseDto, @Headers('x-agrocontrol-actor') actorId?: string) {
+  void(@Param('id') id: string, @Body() dto: VoidPurchaseDto, @CurrentUser('sub') actorId: string) {
     return this.purchases.void(id, dto.reason, actorId);
   }
 }

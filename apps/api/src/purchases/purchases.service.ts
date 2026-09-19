@@ -1,8 +1,10 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { MovementType, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { serializableTransaction } from '../prisma/serializable-transaction';
 import { SequenceService } from '../sequence/sequence.service';
 import { CreatePurchaseDto } from './dto/create-purchase.dto';
+import { pagination } from '../common/pagination';
 
 @Injectable()
 export class PurchasesService {
@@ -10,11 +12,12 @@ export class PurchasesService {
     private readonly prisma: PrismaService,
     private readonly sequence: SequenceService,
   ) {}
-  findAll(supplierId?: string) {
+  findAll(supplierId?: string, page?: string, limit?: string) {
     return this.prisma.purchase.findMany({
       where: { isVoided: false, ...(supplierId ? { supplierId } : {}) },
       include: { supplier: true, items: { include: { product: true } } },
       orderBy: { receivedAt: 'desc' },
+      ...pagination(page, limit),
     });
   }
   async reportBySupplier() {
@@ -33,7 +36,7 @@ export class PurchasesService {
     if (new Set(dto.items.map((item) => item.productId)).size !== dto.items.length)
       throw new BadRequestException('Un producto solo puede aparecer una vez en la compra.');
     const code = await this.sequence.next('PURCHASE', 'CMP');
-    return this.prisma.$transaction(async (tx) => {
+    return serializableTransaction(this.prisma, async (tx) => {
       if (!(await tx.supplier.findUnique({ where: { id: dto.supplierId } }))) throw new BadRequestException('Proveedor no encontrado.');
       const total = dto.items.reduce((sum, item) => sum + item.packageUnits * item.unitPrice, 0);
       const purchase = await tx.purchase.create({
@@ -89,7 +92,7 @@ export class PurchasesService {
     });
   }
   async void(id: string, reason: string, actorId?: string) {
-    return this.prisma.$transaction(async (tx) => {
+    return serializableTransaction(this.prisma, async (tx) => {
       const purchase = await tx.purchase.findUnique({ where: { id }, include: { items: true } });
       if (!purchase || purchase.isVoided) throw new BadRequestException('La compra no existe o ya fue anulada.');
       for (const item of purchase.items) {

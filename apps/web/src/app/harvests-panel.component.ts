@@ -280,7 +280,7 @@ export class HarvestsPanelComponent {
     private readonly cdr: ChangeDetectorRef,
   ) {
     this.http
-      .get<{ name: string; lots: { name: string; crops: Crop[] }[] }[]>('http://localhost:3000/api/v1/agriculture/farms')
+      .get<{ name: string; lots: { name: string; crops: Crop[] }[] }[]>('/api/v1/agriculture/farms')
       .subscribe((farms) => {
         this.crops = farms.flatMap((farm) =>
           farm.lots.flatMap((lot) =>
@@ -335,7 +335,7 @@ export class HarvestsPanelComponent {
   }
 
   load() {
-    this.http.get<Harvest[]>('http://localhost:3000/api/v1/finance/harvests').subscribe((harvests) => {
+    this.http.get<Harvest[]>('/api/v1/finance/harvests').subscribe((harvests) => {
       this.harvests = harvests;
       this.cdr.detectChanges();
     });
@@ -351,7 +351,7 @@ export class HarvestsPanelComponent {
       );
     if (!this.cropId || !items.length) return;
     this.http
-      .post('http://localhost:3000/api/v1/finance/harvests', { cropId: this.cropId, harvestedAt: this.harvestedAt, items })
+      .post('/api/v1/finance/harvests', { cropId: this.cropId, harvestedAt: this.harvestedAt, items })
       .subscribe(() => {
         this.lines = gradeLines();
         this.load();
@@ -379,7 +379,7 @@ export class HarvestsPanelComponent {
       .filter((line) => line.unitPrice !== null && line.unitPrice !== undefined)
       .map((line) => ({ grade: line.grade, unitPrice: Number(line.unitPrice) }));
     if (!items.length) return;
-    this.http.patch(`http://localhost:3000/api/v1/finance/harvests/${this.pricing.id}/prices`, { items }).subscribe(() => {
+    this.http.patch(`/api/v1/finance/harvests/${this.pricing.id}/prices`, { items }).subscribe(() => {
       this.closePrices();
       this.load();
     });
@@ -388,7 +388,7 @@ export class HarvestsPanelComponent {
   voidHarvest(harvest: Harvest) {
     const reason = window.prompt(`Motivo para anular la cosecha del ${harvest.harvestedAt.slice(0, 10)}:`);
     if (!reason || reason.trim().length < 3) return;
-    this.http.patch(`http://localhost:3000/api/v1/finance/harvests/${harvest.id}/void`, { reason }).subscribe(() => this.load());
+    this.http.patch(`/api/v1/finance/harvests/${harvest.id}/void`, { reason }).subscribe(() => this.load());
   }
 
   gradeLabel(grade: string) {

@@ -194,11 +194,11 @@ export class PurchasesPanelComponent {
     private http: HttpClient,
     private cdr: ChangeDetectorRef,
   ) {
-    this.http.get<Supplier[]>('http://localhost:3000/api/v1/suppliers').subscribe((x) => {
+    this.http.get<Supplier[]>('/api/v1/suppliers').subscribe((x) => {
       this.suppliers = x;
       this.cdr.detectChanges();
     });
-    this.http.get<Product[]>('http://localhost:3000/api/v1/inventory').subscribe((x) => (this.inventory = x));
+    this.http.get<Product[]>('/api/v1/inventory').subscribe((x) => (this.inventory = x));
     this.load();
   }
   get total() {
@@ -236,11 +236,11 @@ export class PurchasesPanelComponent {
     this.lines = this.lines.filter((x) => x.productId !== productId);
   }
   load() {
-    this.http.get<Purchase[]>('http://localhost:3000/api/v1/purchases').subscribe((x) => {
+    this.http.get<Purchase[]>('/api/v1/purchases').subscribe((x) => {
       this.purchases = x;
       this.cdr.detectChanges();
     });
-    this.http.get<SupplierReport[]>('http://localhost:3000/api/v1/purchases/report/by-supplier').subscribe((x) => {
+    this.http.get<SupplierReport[]>('/api/v1/purchases/report/by-supplier').subscribe((x) => {
       this.supplierReport = x;
       this.cdr.detectChanges();
     });
@@ -248,7 +248,7 @@ export class PurchasesPanelComponent {
   save() {
     if (!this.supplierId || !this.lines.length) return;
     this.http
-      .post('http://localhost:3000/api/v1/purchases', {
+      .post('/api/v1/purchases', {
         supplierId: this.supplierId,
         items: this.lines.map((x) => ({ productId: x.productId, packageUnits: x.packageUnits, unitPrice: x.unitPrice })),
       })
@@ -260,6 +260,6 @@ export class PurchasesPanelComponent {
   voidPurchase(purchase: Purchase) {
     const reason = window.prompt(`Motivo para anular ${purchase.code}:`);
     if (!reason || reason.trim().length < 3) return;
-    this.http.patch(`http://localhost:3000/api/v1/purchases/${purchase.id}/void`, { reason }).subscribe(() => this.load());
+    this.http.patch(`/api/v1/purchases/${purchase.id}/void`, { reason }).subscribe(() => this.load());
   }
 }

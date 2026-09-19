@@ -227,22 +227,22 @@ export class CatalogPanelComponent {
     this.load();
   }
   load() {
-    this.http.get<Product[]>('http://localhost:3000/api/v1/products').subscribe((x) => (this.products = x));
-    this.http.get<Supplier[]>('http://localhost:3000/api/v1/suppliers').subscribe((x) => (this.suppliers = x));
-    this.http.get<Customer[]>('http://localhost:3000/api/v1/finance/customers').subscribe((x) => (this.customers = x));
-    this.http.get<Farm[]>('http://localhost:3000/api/v1/agriculture/farms').subscribe((x) => {
+    this.http.get<Product[]>('/api/v1/products').subscribe((x) => (this.products = x));
+    this.http.get<Supplier[]>('/api/v1/suppliers').subscribe((x) => (this.suppliers = x));
+    this.http.get<Customer[]>('/api/v1/finance/customers').subscribe((x) => (this.customers = x));
+    this.http.get<Farm[]>('/api/v1/agriculture/farms').subscribe((x) => {
       this.farms = x;
       this.cdr.detectChanges();
     });
   }
   deactivate(path: string, id: string) {
     if (!window.confirm('¿Desactivar este registro?')) return;
-    this.http.patch(`http://localhost:3000/api/v1/${path}/${id}/deactivate`, {}).subscribe(() => this.load());
+    this.http.patch(`/api/v1/${path}/${id}/deactivate`, {}).subscribe(() => this.load());
   }
   editName(path: string, item: { id: string; name: string }) {
     const name = window.prompt('Nuevo nombre:', item.name);
     if (!name || name.trim().length < 2) return;
-    this.http.patch(`http://localhost:3000/api/v1/${path}/${item.id}`, { name }).subscribe(() => this.load());
+    this.http.patch(`/api/v1/${path}/${item.id}`, { name }).subscribe(() => this.load());
   }
   editProduct(p: Product) {
     this.editingProduct = p;
@@ -261,7 +261,7 @@ export class CatalogPanelComponent {
     if (!this.editingProduct || !this.productForm.name.trim() || this.productForm.packageQuantity <= 0 || this.productForm.minStock < 0) return;
     this.savingProduct = true;
     this.http
-      .patch(`http://localhost:3000/api/v1/products/${this.editingProduct.id}`, {
+      .patch(`/api/v1/products/${this.editingProduct.id}`, {
         name: this.productForm.name,
         baseUnit: this.productForm.baseUnit,
         packageQuantity: this.productForm.packageQuantity,
@@ -285,7 +285,7 @@ export class CatalogPanelComponent {
     const name = window.prompt('Nombre:', s.name);
     if (!name) return;
     this.http
-      .patch(`http://localhost:3000/api/v1/suppliers/${s.id}`, { name, phone: s.phone || '', email: s.email || undefined })
+      .patch(`/api/v1/suppliers/${s.id}`, { name, phone: s.phone || '', email: s.email || undefined })
       .subscribe(() => this.load());
   }
   editCustomer(c: Customer) {
@@ -294,7 +294,7 @@ export class CatalogPanelComponent {
   closeCrop(id: string) {
     if (!window.confirm('¿Finalizar este ciclo hoy?')) return;
     this.http
-      .patch(`http://localhost:3000/api/v1/agriculture/crops/${id}/remove`, { removedAt: new Date().toISOString() })
+      .patch(`/api/v1/agriculture/crops/${id}/remove`, { removedAt: new Date().toISOString() })
       .subscribe(() => this.load());
   }
 }

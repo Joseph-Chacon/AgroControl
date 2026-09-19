@@ -146,7 +146,7 @@ export class ApplicationsPanelComponent {
     this.http
       .get<
         { name: string; lots: { id: string; name: string; crops: { id: string; name: string; isActive: boolean }[] }[] }[]
-      >('http://localhost:3000/api/v1/agriculture/farms')
+      >('/api/v1/agriculture/farms')
       .subscribe((x) => {
         this.crops = x.flatMap((f) =>
           f.lots.flatMap((l) =>
@@ -155,7 +155,7 @@ export class ApplicationsPanelComponent {
         );
         this.cdr.detectChanges();
       });
-    this.http.get<Inv[]>('http://localhost:3000/api/v1/inventory').subscribe((x) => (this.inventory = x));
+    this.http.get<Inv[]>('/api/v1/inventory').subscribe((x) => (this.inventory = x));
     this.load();
   }
   add() {
@@ -176,7 +176,7 @@ export class ApplicationsPanelComponent {
     this.lines = this.lines.filter((x) => x.productId !== id);
   }
   load() {
-    this.http.get<App[]>('http://localhost:3000/api/v1/applications').subscribe((x) => {
+    this.http.get<App[]>('/api/v1/applications').subscribe((x) => {
       this.applications = x;
       this.cdr.detectChanges();
     });
@@ -185,7 +185,7 @@ export class ApplicationsPanelComponent {
     const crop = this.crops.find((x) => x.cropId === this.cropId);
     if (!crop) return;
     this.http
-      .post('http://localhost:3000/api/v1/applications', {
+      .post('/api/v1/applications', {
         lotId: crop.lotId,
         cropId: crop.cropId,
         appliedAt: this.appliedAt,
@@ -210,6 +210,6 @@ export class ApplicationsPanelComponent {
   voidApplication(application: App) {
     const reason = window.prompt('Motivo de anulación:');
     if (!reason || reason.length < 3) return;
-    this.http.patch(`http://localhost:3000/api/v1/applications/${application.id}/void`, { reason }).subscribe(() => this.load());
+    this.http.patch(`/api/v1/applications/${application.id}/void`, { reason }).subscribe(() => this.load());
   }
 }

@@ -254,7 +254,7 @@ export class ReportsPanelComponent {
   report?: Report;
   detailed?: DetailedCostReport;
   isDownloading = false;
-  private readonly apiBaseUrl = 'http://localhost:3000/api/v1';
+  private readonly apiBaseUrl = '/api/v1';
   constructor(
     private http: HttpClient,
     private cdr: ChangeDetectorRef,

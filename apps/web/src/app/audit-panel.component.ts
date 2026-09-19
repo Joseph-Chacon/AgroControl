@@ -108,7 +108,7 @@ export class AuditPanelComponent {
     this.load();
   }
   load() {
-    this.http.get<AuditEntry[]>('http://localhost:3000/api/v1/audit-logs').subscribe((entries) => {
+    this.http.get<AuditEntry[]>('/api/v1/audit-logs').subscribe((entries) => {
       this.entries = entries;
       this.cdr.detectChanges();
     });

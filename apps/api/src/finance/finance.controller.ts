@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Headers, Param, Patch, Post, Query, Res } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Query, Res } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
@@ -14,9 +14,12 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { HarvestGrade, Prisma } from '@prisma/client';
-import { resolve } from 'node:path';
 import type { Response } from 'express';
 import { PrismaService } from '../prisma/prisma.service';
+import { serializableTransaction } from '../prisma/serializable-transaction';
+import { CurrentUser } from '../auth/current-user.decorator';
+import { PdfReportService } from './pdf-report.service';
+import { pagination } from '../common/pagination';
 
 const escapeHtml = (value: string | null | undefined) =>
   (value ?? '')
@@ -69,7 +72,10 @@ class VoidDto {
 @ApiTags('Finanzas y reportes')
 @Controller('finance')
 export class FinanceController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly pdfReports: PdfReportService,
+  ) {}
   @Post('customers') customer(@Body() dto: CustomerDto) {
     return this.prisma.customer.create({ data: { name: dto.name.trim() } });
   }
@@ -104,11 +110,11 @@ export class FinanceController {
       include: { items: true, crop: { include: { lot: { include: { farm: true } } } } },
     });
   }
-  @Get('harvests') harvests(@Query('cropId') cropId?: string) {
+  @Get('harvests') harvests(@Query('cropId') cropId?: string, @Query('page') page?: string, @Query('limit') limit?: string) {
     return this.prisma.harvest.findMany({
       where: { isVoided: false, ...(cropId ? { cropId } : {}) },
       include: { items: true, crop: { include: { lot: { include: { farm: true } } } } },
-      orderBy: { harvestedAt: 'desc' },
+      orderBy: { harvestedAt: 'desc' }, ...pagination(page, limit),
     });
   }
   @Patch('harvests/:id/prices') async updateHarvestPrices(@Param('id') id: string, @Body() dto: UpdateHarvestPricesDto) {
@@ -130,9 +136,9 @@ export class FinanceController {
       include: { items: true, crop: { include: { lot: { include: { farm: true } } } } },
     });
   }
-  @Patch('harvests/:id/void') voidHarvest(@Param('id') id: string, @Body() dto: VoidDto, @Headers('x-agrocontrol-actor') actorId?: string) {
-    return this.voidRecord('HARVEST', id, dto.reason, actorId, () =>
-      this.prisma.harvest.update({ where: { id }, data: { isVoided: true, voidedAt: new Date(), voidReason: dto.reason.trim() } }),
+  @Patch('harvests/:id/void') voidHarvest(@Param('id') id: string, @Body() dto: VoidDto, @CurrentUser('sub') actorId: string) {
+    return this.voidRecord('HARVEST', id, dto.reason, actorId, (tx) =>
+      tx.harvest.update({ where: { id }, data: { isVoided: true, voidedAt: new Date(), voidReason: dto.reason.trim() } }),
     );
   }
   @Post('transport-trips') async trip(@Body() dto: TransportTripDto) {
@@ -142,20 +148,20 @@ export class FinanceController {
       data: { cropId: dto.cropId, tripDate, amount: new Prisma.Decimal(dto.amount), notes: dto.notes?.trim() },
     });
   }
-  @Get('transport-trips') trips(@Query('cropId') cropId?: string) {
+  @Get('transport-trips') trips(@Query('cropId') cropId?: string, @Query('page') page?: string, @Query('limit') limit?: string) {
     return this.prisma.transportTrip.findMany({
       where: { isVoided: false, ...(cropId ? { cropId } : {}) },
       include: { crop: { include: { lot: true } } },
-      orderBy: { tripDate: 'desc' },
+      orderBy: { tripDate: 'desc' }, ...pagination(page, limit),
     });
   }
   @Patch('transport-trips/:id/void') voidTrip(
     @Param('id') id: string,
     @Body() dto: VoidDto,
-    @Headers('x-agrocontrol-actor') actorId?: string,
+    @CurrentUser('sub') actorId: string,
   ) {
-    return this.voidRecord('TRANSPORT_TRIP', id, dto.reason, actorId, () =>
-      this.prisma.transportTrip.update({ where: { id }, data: { isVoided: true, voidedAt: new Date(), voidReason: dto.reason.trim() } }),
+    return this.voidRecord('TRANSPORT_TRIP', id, dto.reason, actorId, (tx) =>
+      tx.transportTrip.update({ where: { id }, data: { isVoided: true, voidedAt: new Date(), voidReason: dto.reason.trim() } }),
     );
   }
   @Post('expenses') async expense(@Body() dto: ExpenseDto) {
@@ -165,16 +171,16 @@ export class FinanceController {
       data: { cropId: dto.cropId, occurredAt, description: dto.description.trim(), amount: new Prisma.Decimal(dto.amount) },
     });
   }
-  @Get('expenses') expenses(@Query('cropId') cropId?: string) {
+  @Get('expenses') expenses(@Query('cropId') cropId?: string, @Query('page') page?: string, @Query('limit') limit?: string) {
     return this.prisma.expense.findMany({
       where: { isVoided: false, ...(cropId ? { cropId } : {}) },
       include: { crop: { include: { lot: { include: { farm: true } } } } },
-      orderBy: { occurredAt: 'desc' },
+      orderBy: { occurredAt: 'desc' }, ...pagination(page, limit),
     });
   }
-  @Patch('expenses/:id/void') voidExpense(@Param('id') id: string, @Body() dto: VoidDto, @Headers('x-agrocontrol-actor') actorId?: string) {
-    return this.voidRecord('EXPENSE', id, dto.reason, actorId, () =>
-      this.prisma.expense.update({ where: { id }, data: { isVoided: true, voidedAt: new Date(), voidReason: dto.reason.trim() } }),
+  @Patch('expenses/:id/void') voidExpense(@Param('id') id: string, @Body() dto: VoidDto, @CurrentUser('sub') actorId: string) {
+    return this.voidRecord('EXPENSE', id, dto.reason, actorId, (tx) =>
+      tx.expense.update({ where: { id }, data: { isVoided: true, voidedAt: new Date(), voidReason: dto.reason.trim() } }),
     );
   }
   @Post('sales') async sale(@Body() dto: SaleDto) {
@@ -185,16 +191,16 @@ export class FinanceController {
       data: { code, cropId: dto.cropId, customerId: dto.customerId, soldAt, total: new Prisma.Decimal(dto.total) },
     });
   }
-  @Get('sales') sales(@Query('cropId') cropId?: string) {
+  @Get('sales') sales(@Query('cropId') cropId?: string, @Query('page') page?: string, @Query('limit') limit?: string) {
     return this.prisma.sale.findMany({
       where: { isVoided: false, ...(cropId ? { cropId } : {}) },
       include: { crop: { include: { lot: { include: { farm: true } } } }, customer: true },
-      orderBy: { soldAt: 'desc' },
+      orderBy: { soldAt: 'desc' }, ...pagination(page, limit),
     });
   }
-  @Patch('sales/:id/void') voidSale(@Param('id') id: string, @Body() dto: VoidDto, @Headers('x-agrocontrol-actor') actorId?: string) {
-    return this.voidRecord('SALE', id, dto.reason, actorId, () =>
-      this.prisma.sale.update({ where: { id }, data: { isVoided: true, voidedAt: new Date(), voidReason: dto.reason.trim() } }),
+  @Patch('sales/:id/void') voidSale(@Param('id') id: string, @Body() dto: VoidDto, @CurrentUser('sub') actorId: string) {
+    return this.voidRecord('SALE', id, dto.reason, actorId, (tx) =>
+      tx.sale.update({ where: { id }, data: { isVoided: true, voidedAt: new Date(), voidReason: dto.reason.trim() } }),
     );
   }
   @Get('profitability') profitability(
@@ -223,32 +229,16 @@ export class FinanceController {
   async cropDetailedCostsPdf(
     @Query('cropId') cropId: string,
     @Res() response: Response,
+    @CurrentUser('sub') userId: string,
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
   ): Promise<void> {
     const report = await this.buildDetailedCostReport(cropId, this.dateRange(startDate, endDate));
-    process.env.PLAYWRIGHT_BROWSERS_PATH = resolve(__dirname, '../../.playwright-browsers');
-    const { chromium } = await import('playwright');
-    const browser = await chromium.launch({ headless: true, channel: 'chromium' });
-    try {
-      const page = await browser.newPage();
-      await page.setContent(this.detailedCostPdfHtml(report), { waitUntil: 'load' });
-      const pdf = await page.pdf({
-        format: 'A4',
-        printBackground: true,
-        displayHeaderFooter: true,
-        headerTemplate: '<div></div>',
-        footerTemplate:
-          '<div style="width:100%;font-size:8px;color:#55705c;text-align:center">AgroControl · Página <span class="pageNumber"></span> de <span class="totalPages"></span></div>',
-        margin: { top: '14mm', right: '12mm', bottom: '16mm', left: '12mm' },
-      });
-      response.setHeader('Content-Type', 'application/pdf');
-      response.setHeader('Content-Disposition', 'attachment; filename="reporte-detallado-costos.pdf"');
-      response.setHeader('Content-Length', pdf.length.toString());
-      response.end(pdf);
-    } finally {
-      await browser.close();
-    }
+    const pdf = await this.pdfReports.createDetailedCostPdf(userId, this.detailedCostPdfHtml(report));
+    response.setHeader('Content-Type', 'application/pdf');
+    response.setHeader('Content-Disposition', 'attachment; filename="reporte-detallado-costos.pdf"');
+    response.setHeader('Content-Length', pdf.length.toString());
+    response.end(pdf);
   }
   @Get('lot-profitability') async lotProfitability(@Query('lotId') lotId: string) {
     const [lot, applications, expenses, transport, harvestItems, sales, labor] = await Promise.all([
@@ -463,13 +453,15 @@ export class FinanceController {
     entityId: string,
     reason: string,
     actorId: string | undefined,
-    update: () => Promise<unknown>,
+    update: (tx: Prisma.TransactionClient) => Promise<unknown>,
   ) {
-    const active = await this.activeRecord(entityType, entityId);
-    if (!active) throw new BadRequestException(`${this.documentLabel(entityType)} no existe o ya fue anulada.`);
-    const record = await update();
-    await this.prisma.auditLog.create({ data: { entityType, entityId, action: 'VOIDED', reason: reason.trim(), actorId } });
-    return record;
+    return serializableTransaction(this.prisma, async (tx) => {
+      const active = await this.activeRecord(tx, entityType, entityId);
+      if (!active) throw new BadRequestException(`${this.documentLabel(entityType)} no existe o ya fue anulada.`);
+      const record = await update(tx);
+      await tx.auditLog.create({ data: { entityType, entityId, action: 'VOIDED', reason: reason.trim(), actorId } });
+      return record;
+    });
   }
 
   private documentLabel(entityType: string) {
@@ -479,11 +471,11 @@ export class FinanceController {
       ] ?? 'El documento'
     );
   }
-  private activeRecord(entityType: string, id: string) {
-    if (entityType === 'HARVEST') return this.prisma.harvest.findFirst({ where: { id, isVoided: false }, select: { id: true } });
+  private activeRecord(tx: Prisma.TransactionClient, entityType: string, id: string) {
+    if (entityType === 'HARVEST') return tx.harvest.findFirst({ where: { id, isVoided: false }, select: { id: true } });
     if (entityType === 'TRANSPORT_TRIP')
-      return this.prisma.transportTrip.findFirst({ where: { id, isVoided: false }, select: { id: true } });
-    if (entityType === 'EXPENSE') return this.prisma.expense.findFirst({ where: { id, isVoided: false }, select: { id: true } });
-    return this.prisma.sale.findFirst({ where: { id, isVoided: false }, select: { id: true } });
+      return tx.transportTrip.findFirst({ where: { id, isVoided: false }, select: { id: true } });
+    if (entityType === 'EXPENSE') return tx.expense.findFirst({ where: { id, isVoided: false }, select: { id: true } });
+    return tx.sale.findFirst({ where: { id, isVoided: false }, select: { id: true } });
   }
 }

@@ -1,8 +1,8 @@
-import { ApplicationConfig } from '@angular/core';
-import { HttpContextToken, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { ApplicationConfig, inject } from '@angular/core';
+import { HttpBackend, HttpClient, HttpContextToken, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpInterceptorFn } from '@angular/common/http';
 import { HttpErrorResponse } from '@angular/common/http';
-import { catchError, throwError } from 'rxjs';
+import { catchError, finalize, Observable, shareReplay, switchMap, throwError } from 'rxjs';
 
 export const SUPPRESS_ERROR_ALERT = new HttpContextToken<boolean>(() => false);
 
@@ -13,28 +13,35 @@ export const SUPPRESS_ERROR_ALERT = new HttpContextToken<boolean>(() => false);
  */
 export const API_BASE_URL = '/api/v1';
 
-const LEGACY_LOCAL_API_BASE_URL = 'http://localhost:3000/api/v1';
+let refreshInFlight: Observable<unknown> | undefined;
 
-function resolveApiUrl(url: string): string {
-  if (url === LEGACY_LOCAL_API_BASE_URL) return API_BASE_URL;
-  if (url.startsWith(`${LEGACY_LOCAL_API_BASE_URL}/`)) {
-    return `${API_BASE_URL}${url.slice(LEGACY_LOCAL_API_BASE_URL.length)}`;
-  }
-  return url;
+function clearSession(): void {
+  sessionStorage.removeItem('agrocontrol_user_id');
 }
 
-const actorInterceptor: HttpInterceptorFn = (request, next) => {
-  const actorId = sessionStorage.getItem('agrocontrol_user_id');
-  const url = resolveApiUrl(request.url);
-  const authenticatedRequest =
-    actorId || url !== request.url
-      ? request.clone({
-          url,
-          ...(actorId ? { setHeaders: { 'x-agrocontrol-actor': actorId } } : {}),
-        })
-      : request;
+const authInterceptor: HttpInterceptorFn = (request, next) => {
+  const authenticatedRequest = request.clone({ withCredentials: true });
   return next(authenticatedRequest).pipe(
     catchError((error: HttpErrorResponse) => {
+      const isRefreshRequest = request.url.endsWith('/auth/refresh');
+      if (error.status === 401 && !isRefreshRequest) {
+        const rawHttp = new HttpClient(inject(HttpBackend));
+        refreshInFlight ??= rawHttp
+          .post('/api/v1/auth/refresh', {}, { withCredentials: true })
+          .pipe(
+            finalize(() => (refreshInFlight = undefined)),
+            shareReplay({ bufferSize: 1, refCount: false }),
+          );
+        return refreshInFlight.pipe(
+          switchMap(() => {
+            return next(request.clone({ withCredentials: true }));
+          }),
+          catchError((refreshError) => {
+            clearSession();
+            return throwError(() => refreshError);
+          }),
+        );
+      }
       const message = Array.isArray(error.error?.message) ? error.error.message.join('\n') : error.error?.message;
       const isHandledInventoryShortage = request.context.get(SUPPRESS_ERROR_ALERT) && Boolean(error.error?.insufficientInventory);
       if (!isHandledInventoryShortage) {
@@ -46,5 +53,5 @@ const actorInterceptor: HttpInterceptorFn = (request, next) => {
 };
 
 export const appConfig: ApplicationConfig = {
-  providers: [provideHttpClient(withInterceptors([actorInterceptor]))],
+  providers: [provideHttpClient(withInterceptors([authInterceptor]))],
 };

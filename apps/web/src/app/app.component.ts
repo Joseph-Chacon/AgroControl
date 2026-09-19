@@ -452,10 +452,9 @@ export class AppComponent {
     this.loading = true;
     this.message = '';
     this.http
-      .post<{ accessToken: string; user: { id: string; name: string } }>(`http://localhost:3000/api/v1/auth/${path}`, body)
+      .post<{ user: { id: string; name: string } }>(`/api/v1/auth/${path}`, body, { withCredentials: true })
       .subscribe({
-        next: ({ accessToken, user }) => {
-          sessionStorage.setItem('agrocontrol_token', accessToken);
+        next: ({ user }) => {
           sessionStorage.setItem('agrocontrol_user_id', user.id);
           this.userName = user.name;
           this.loggedIn = true;
@@ -738,7 +737,7 @@ export class AppComponent {
     this.reportsRef = undefined;
   }
   loadInventory(): void {
-    this.http.get<typeof this.inventory>('http://localhost:3000/api/v1/inventory').subscribe({
+    this.http.get<typeof this.inventory>('/api/v1/inventory').subscribe({
       next: (items) => {
         this.inventory = items;
         this.showDashboardIndicators();
@@ -753,7 +752,7 @@ export class AppComponent {
   createProduct(): void {
     this.loading = true;
     this.http
-      .post('http://localhost:3000/api/v1/products', {
+      .post('/api/v1/products', {
         name: this.productName,
         baseUnit: this.baseUnit,
         packageQuantity: this.productPackageQuantity,
@@ -776,7 +775,7 @@ export class AppComponent {
     if (!this.purchaseSupplierId || !this.purchaseProductId || !this.purchaseQuantity || !this.purchaseCost) return;
     this.loading = true;
     this.http
-      .post('http://localhost:3000/api/v1/purchases', {
+      .post('/api/v1/purchases', {
         supplierId: this.purchaseSupplierId,
         items: [{ productId: this.purchaseProductId, quantity: this.purchaseQuantity, totalCost: this.purchaseCost }],
       })
@@ -795,7 +794,7 @@ export class AppComponent {
       });
   }
   loadSuppliers(): void {
-    this.http.get<typeof this.suppliers>('http://localhost:3000/api/v1/suppliers').subscribe({
+    this.http.get<typeof this.suppliers>('/api/v1/suppliers').subscribe({
       next: (items) => {
         this.suppliers = items;
         this.cdr.detectChanges();
@@ -810,7 +809,7 @@ export class AppComponent {
   createSupplier(): void {
     this.loading = true;
     this.http
-      .post<{ id: string; name: string; phone?: string; email?: string }>('http://localhost:3000/api/v1/suppliers', this.newSupplier)
+      .post<{ id: string; name: string; phone?: string; email?: string }>('/api/v1/suppliers', this.newSupplier)
       .subscribe({
         next: (supplier) => {
           this.suppliers = [...this.suppliers, supplier].sort((a, b) => a.name.localeCompare(b.name));

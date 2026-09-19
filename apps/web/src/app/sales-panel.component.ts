@@ -91,7 +91,7 @@ export class SalesPanelComponent {
     private cdr: ChangeDetectorRef,
   ) {
     this.http
-      .get<{ name: string; lots: { name: string; crops: Crop[] }[] }[]>('http://localhost:3000/api/v1/agriculture/farms')
+      .get<{ name: string; lots: { name: string; crops: Crop[] }[] }[]>('/api/v1/agriculture/farms')
       .subscribe((x) => {
         this.crops = x.flatMap((f) => f.lots.flatMap((l) => l.crops.map((c) => ({ ...c, lot: { name: l.name, farm: { name: f.name } } }))));
         this.cdr.detectChanges();
@@ -100,18 +100,18 @@ export class SalesPanelComponent {
     this.load();
   }
   loadCustomers() {
-    this.http.get<Customer[]>('http://localhost:3000/api/v1/finance/customers').subscribe((x) => (this.customers = x));
+    this.http.get<Customer[]>('/api/v1/finance/customers').subscribe((x) => (this.customers = x));
   }
   createCustomer() {
     if (!this.customerName) return;
-    this.http.post<Customer>('http://localhost:3000/api/v1/finance/customers', { name: this.customerName }).subscribe((x) => {
+    this.http.post<Customer>('/api/v1/finance/customers', { name: this.customerName }).subscribe((x) => {
       this.customerName = '';
       this.customerId = x.id;
       this.loadCustomers();
     });
   }
   load() {
-    this.http.get<Sale[]>('http://localhost:3000/api/v1/finance/sales').subscribe((x) => {
+    this.http.get<Sale[]>('/api/v1/finance/sales').subscribe((x) => {
       this.sales = x;
       this.cdr.detectChanges();
     });
@@ -119,7 +119,7 @@ export class SalesPanelComponent {
   save() {
     if (!this.cropId || !this.total) return;
     this.http
-      .post('http://localhost:3000/api/v1/finance/sales', {
+      .post('/api/v1/finance/sales', {
         cropId: this.cropId,
         customerId: this.customerId || undefined,
         soldAt: this.soldAt,
@@ -137,6 +137,6 @@ export class SalesPanelComponent {
       window.alert('El motivo de anulación debe tener al menos 3 caracteres.');
       return;
     }
-    this.http.patch(`http://localhost:3000/api/v1/finance/sales/${sale.id}/void`, { reason }).subscribe(() => this.load());
+    this.http.patch(`/api/v1/finance/sales/${sale.id}/void`, { reason }).subscribe(() => this.load());
   }
 }

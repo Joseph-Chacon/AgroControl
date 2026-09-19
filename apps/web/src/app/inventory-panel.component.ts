@@ -323,7 +323,7 @@ export class InventoryPanelComponent {
     this.load();
   }
   load() {
-    this.http.get<Item[]>('http://localhost:3000/api/v1/inventory').subscribe((x) => {
+    this.http.get<Item[]>('/api/v1/inventory').subscribe((x) => {
       this.inventory = x;
       this.cdr.detectChanges();
     });
@@ -334,7 +334,7 @@ export class InventoryPanelComponent {
     return search ? this.inventory.filter((item) => item.product.name.toLocaleLowerCase().includes(search)) : this.inventory;
   }
   loadTransformations() {
-    this.http.get<Transformation[]>('http://localhost:3000/api/v1/inventory/transformations').subscribe((x) => {
+    this.http.get<Transformation[]>('/api/v1/inventory/transformations').subscribe((x) => {
       this.transformations = x;
       this.cdr.detectChanges();
     });
@@ -348,7 +348,7 @@ export class InventoryPanelComponent {
   create() {
     if (!this.name.trim() || !this.packageQuantity || this.packageQuantity <= 0) return;
     this.http
-      .post('http://localhost:3000/api/v1/products', {
+      .post('/api/v1/products', {
         name: this.name,
         baseUnit: this.unit,
         packageQuantity: this.packageQuantity,
@@ -410,7 +410,7 @@ export class InventoryPanelComponent {
       return;
     }
     this.http
-      .post('http://localhost:3000/api/v1/inventory/transformations', {
+      .post('/api/v1/inventory/transformations', {
         outputProductId: this.outputProductId,
         outputQuantity: this.outputQuantity,
         notes: this.transformationNotes,
@@ -431,7 +431,7 @@ export class InventoryPanelComponent {
   voidTransformation(transformation: Transformation) {
     const reason = window.prompt(`Motivo para anular ${transformation.code}:`);
     if (!reason || reason.trim().length < 3) return;
-    this.http.patch(`http://localhost:3000/api/v1/inventory/transformations/${transformation.id}/void`, { reason }).subscribe({
+    this.http.patch(`/api/v1/inventory/transformations/${transformation.id}/void`, { reason }).subscribe({
       next: () => this.load(),
       error: (error) => window.alert(error.error?.message ?? 'No fue posible anular la preparación.'),
     });
@@ -443,7 +443,7 @@ export class InventoryPanelComponent {
       return;
     }
     this.http
-      .post('http://localhost:3000/api/v1/inventory/adjustments', {
+      .post('/api/v1/inventory/adjustments', {
         productId: this.adjustProduct,
         type: initial ? 'ADJUSTMENT_IN' : this.adjustType,
         quantity: this.adjustQuantity,
@@ -471,7 +471,7 @@ export class InventoryPanelComponent {
     const minStock = Number(value);
     if (!Number.isFinite(minStock) || minStock < 0) return;
     this.http
-      .patch(`http://localhost:3000/api/v1/products/${i.productId}`, {
+      .patch(`/api/v1/products/${i.productId}`, {
         name: i.product.name,
         baseUnit: i.product.baseUnit,
         packageQuantity: i.product.packageQuantity,
@@ -481,7 +481,7 @@ export class InventoryPanelComponent {
   }
   kardex(i: Item) {
     this.detail = i;
-    this.http.get<Move[]>(`http://localhost:3000/api/v1/inventory/movements?productId=${i.productId}`).subscribe((x) => {
+    this.http.get<Move[]>(`/api/v1/inventory/movements?productId=${i.productId}`).subscribe((x) => {
       this.movements = x;
       this.cdr.detectChanges();
     });
