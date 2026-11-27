@@ -9,14 +9,14 @@ Cada **cultivo/ciclo** es la unidad financiera del sistema. Un lote puede reutil
 1. La cosecha se registra el día de la corta, con cajas por calidad.
 2. El precio por caja puede quedar pendiente.
 3. Al registrar los precios, el sistema calcula el valor de cosecha como `cajas × precio por caja`.
-4. Ese valor forma la **ganancia estimada** al restar aplicaciones, gastos y transporte del mismo ciclo.
+4. Ese valor forma la **ganancia estimada** al restar el costo total del mismo ciclo.
 
 ## Pagos y ventas
 
-1. Una venta registrada es un pago/ingreso real del cultivo. Se pueden registrar varias ventas para soportar pagos parciales.
-2. Si hay una o más ventas registradas, la suma de sus montos es el ingreso usado para la **ganancia realizada**.
-3. Si no hay ventas registradas, los precios confirmados de la cosecha se usan como ingreso realizado. Esto cubre el caso en que el pago se liquida directamente por cajas y calidad.
-4. Nunca se suman precios de cosecha y ventas en el mismo reporte: las ventas tienen prioridad cuando existen, para evitar duplicar ingresos.
+1. Una venta registrada es un ingreso real adicional del cultivo. Se pueden registrar varias ventas.
+2. El ingreso total realizado es la suma del valor de cosecha y todas las ventas registradas.
+3. La **ganancia realizada** se calcula como `ingreso total realizado − costo total`.
+4. La **ganancia estimada** se calcula como `valor de cosecha − costo total`.
 
 ## Rango de fechas
 

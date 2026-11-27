@@ -257,7 +257,8 @@ export class FinanceController {
     const totalCost = applicationCost.plus(expenseCost).plus(transportCost).plus(laborCost);
     const harvestValue = harvestItems._sum.total ?? new Prisma.Decimal(0);
     const salesRevenue = sales._sum.total ?? new Prisma.Decimal(0);
-    const realizedRevenue = salesRevenue.isZero() ? harvestValue : salesRevenue;
+    const estimatedRevenue = harvestValue;
+    const realizedRevenue = harvestValue.plus(salesRevenue);
     return {
       lot,
       productionBoxes: harvestItems._sum.boxes ?? 0,
@@ -269,9 +270,9 @@ export class FinanceController {
       transportCost,
       laborCost,
       totalCost,
-      estimatedProfit: harvestValue.minus(totalCost),
+      estimatedProfit: estimatedRevenue.minus(totalCost),
       realizedProfit: realizedRevenue.minus(totalCost),
-      estimatedProfitabilityPercent: harvestValue.isZero() ? 0 : harvestValue.minus(totalCost).div(harvestValue).mul(100),
+      estimatedProfitabilityPercent: estimatedRevenue.isZero() ? 0 : estimatedRevenue.minus(totalCost).div(estimatedRevenue).mul(100),
       realizedProfitabilityPercent: realizedRevenue.isZero() ? 0 : realizedRevenue.minus(totalCost).div(realizedRevenue).mul(100),
     };
   }
@@ -306,8 +307,9 @@ export class FinanceController {
     const totalCost = applicationCost.plus(expenseCost).plus(transportCost).plus(laborCost);
     const harvestValue = harvestItems._sum.total ?? new Prisma.Decimal(0);
     const salesRevenue = sales._sum.total ?? new Prisma.Decimal(0);
-    // El precio por caja confirmado se considera ingreso realizado mientras no exista una venta registrada.
-    const realizedRevenue = salesRevenue.isZero() ? harvestValue : salesRevenue;
+    const estimatedRevenue = harvestValue;
+    // La cosecha valorada y las ventas son fuentes de ingreso independientes del ciclo.
+    const realizedRevenue = harvestValue.plus(salesRevenue);
     return {
       crop,
       lot: crop.lot,
@@ -315,15 +317,14 @@ export class FinanceController {
       harvestValue,
       salesRevenue,
       realizedRevenue,
-      incomeSource: salesRevenue.isZero() ? 'COSECHA_VALORADA' : 'VENTAS_REGISTRADAS',
       applicationCost,
       expenseCost,
       transportCost,
       laborCost,
       totalCost,
-      estimatedProfit: harvestValue.minus(totalCost),
+      estimatedProfit: estimatedRevenue.minus(totalCost),
       realizedProfit: realizedRevenue.minus(totalCost),
-      estimatedProfitabilityPercent: harvestValue.isZero() ? 0 : harvestValue.minus(totalCost).div(harvestValue).mul(100),
+      estimatedProfitabilityPercent: estimatedRevenue.isZero() ? 0 : estimatedRevenue.minus(totalCost).div(estimatedRevenue).mul(100),
       realizedProfitabilityPercent: realizedRevenue.isZero() ? 0 : realizedRevenue.minus(totalCost).div(realizedRevenue).mul(100),
     };
   }

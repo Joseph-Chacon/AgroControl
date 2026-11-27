@@ -10,7 +10,6 @@ type Report = {
   harvestValue: string;
   salesRevenue: string;
   realizedRevenue: string;
-  incomeSource: string;
   applicationCost: string;
   expenseCost: string;
   transportCost: string;
@@ -122,13 +121,9 @@ type DetailedCostReport = {
               <span>Ventas registradas</span><strong>₡{{ report.salesRevenue }}</strong>
             </p>
             <p>
-              <span>Ingreso realizado</span><strong>₡{{ report.realizedRevenue }}</strong>
+              <span>Ingreso total realizado</span><strong>₡{{ report.realizedRevenue }}</strong>
             </p>
-            <small>{{
-              report.incomeSource === 'VENTAS_REGISTRADAS'
-                ? 'Calculado con ventas registradas.'
-                : 'Calculado con precios confirmados de cosecha.'
-            }}</small>
+            <small>Incluye el valor de cosecha y las ventas registradas.</small>
           </div>
           <div class="report-section">
             <h4>Costos del ciclo</h4>

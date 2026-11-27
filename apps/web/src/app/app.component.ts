@@ -1,6 +1,7 @@
-import { ApplicationRef, ChangeDetectorRef, Component, ComponentRef, createComponent, EnvironmentInjector } from '@angular/core';
+import { ApplicationRef, ChangeDetectorRef, Component, ComponentRef, createComponent, EnvironmentInjector, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
+import { SESSION_EXPIRED_EVENT, SUPPRESS_ERROR_ALERT } from './app.config';
 import { AgriculturePanelComponent } from './agriculture-panel.component';
 import { TransportPanelComponent } from './transport-panel.component';
 import { ApplicationsPanelComponent } from './applications-panel.component';
@@ -380,7 +381,12 @@ import { LaborPanelComponent } from './labor-panel.component';
     }
   `,
 })
-export class AppComponent {
+export class AppComponent implements OnInit, OnDestroy {
+  private static readonly INACTIVITY_LIMIT_MS = 15 * 60 * 1_000;
+  private readonly activityEvents = ['pointerdown', 'keydown', 'touchstart', 'scroll'] as const;
+  private idleTimeout?: ReturnType<typeof setTimeout>;
+  private readonly onActivity = () => this.resetInactivityTimer();
+  private readonly onSessionExpired = () => this.completeLogout('La sesión expiró. Ingrese de nuevo para continuar.');
   mode: 'setup' | 'login' = 'setup';
   loading = false;
   message = '';
@@ -441,6 +447,13 @@ export class AppComponent {
   ) {}
   ngOnInit(): void {
     this.modules.splice(this.modules.length - 1, 0, { icon: '📋', name: 'Auditoría', description: 'Historial de cambios.' });
+    this.activityEvents.forEach((event) => document.addEventListener(event, this.onActivity, { passive: true }));
+    window.addEventListener(SESSION_EXPIRED_EVENT, this.onSessionExpired);
+  }
+  ngOnDestroy(): void {
+    this.clearInactivityTimer();
+    this.activityEvents.forEach((event) => document.removeEventListener(event, this.onActivity));
+    window.removeEventListener(SESSION_EXPIRED_EVENT, this.onSessionExpired);
   }
   bootstrap(): void {
     this.send('bootstrap-admin', this.setup);
@@ -458,6 +471,7 @@ export class AppComponent {
           sessionStorage.setItem('agrocontrol_user_id', user.id);
           this.userName = user.name;
           this.loggedIn = true;
+          this.resetInactivityTimer();
           this.loading = false;
           this.cdr.detectChanges();
           this.loadInventory();
@@ -825,13 +839,40 @@ export class AppComponent {
       });
   }
   logout(): void {
+    this.http.post('/api/v1/auth/logout', {}, { withCredentials: true, context: new HttpContext().set(SUPPRESS_ERROR_ALERT, true) }).subscribe({});
+    this.completeLogout();
+  }
+  private resetInactivityTimer(): void {
+    if (!this.loggedIn) return;
+    this.clearInactivityTimer();
+    this.idleTimeout = window.setTimeout(() => this.expireForInactivity(), AppComponent.INACTIVITY_LIMIT_MS);
+  }
+  private clearInactivityTimer(): void {
+    if (this.idleTimeout === undefined) return;
+    window.clearTimeout(this.idleTimeout);
+    this.idleTimeout = undefined;
+  }
+  private expireForInactivity(): void {
+    if (!this.loggedIn) return;
+    this.http.post('/api/v1/auth/logout', {}, { withCredentials: true, context: new HttpContext().set(SUPPRESS_ERROR_ALERT, true) }).subscribe({});
+    this.completeLogout('La sesión se cerró después de 15 minutos sin actividad.');
+  }
+  private completeLogout(message = ''): void {
+    this.clearInactivityTimer();
     this.closeModule();
     this.hideDashboardIndicators();
     sessionStorage.removeItem('agrocontrol_token');
     sessionStorage.removeItem('agrocontrol_user_id');
+    this.inventory = [];
+    this.suppliers = [];
+    this.userName = '';
     this.loggedIn = false;
     this.mode = 'login';
     this.selectedModule = '';
+    this.loading = false;
+    this.message = message;
+    this.isError = false;
+    this.cdr.detectChanges();
   }
   private setupBranding(): void {
     const header = document.querySelector('.dashboard > header');

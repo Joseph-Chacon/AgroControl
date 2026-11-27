@@ -5,6 +5,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { catchError, finalize, Observable, shareReplay, switchMap, throwError } from 'rxjs';
 
 export const SUPPRESS_ERROR_ALERT = new HttpContextToken<boolean>(() => false);
+export const SESSION_EXPIRED_EVENT = 'agrocontrol-session-expired';
 
 /**
  * Keep API calls on the same origin as the Angular application. In development,
@@ -17,6 +18,7 @@ let refreshInFlight: Observable<unknown> | undefined;
 
 function clearSession(): void {
   sessionStorage.removeItem('agrocontrol_user_id');
+  window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
 }
 
 const authInterceptor: HttpInterceptorFn = (request, next) => {
@@ -43,8 +45,7 @@ const authInterceptor: HttpInterceptorFn = (request, next) => {
         );
       }
       const message = Array.isArray(error.error?.message) ? error.error.message.join('\n') : error.error?.message;
-      const isHandledInventoryShortage = request.context.get(SUPPRESS_ERROR_ALERT) && Boolean(error.error?.insufficientInventory);
-      if (!isHandledInventoryShortage) {
+      if (!request.context.get(SUPPRESS_ERROR_ALERT)) {
         window.alert(message || 'No fue posible completar la operación. Revise los datos e intente nuevamente.');
       }
       return throwError(() => error);
