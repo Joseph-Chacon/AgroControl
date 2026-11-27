@@ -11,6 +11,16 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start-web.ps1
 
 Abra `http://localhost:4200`. Swagger está disponible en `http://localhost:3000/api/docs`.
 
+## Inicio automático en Windows
+
+La tarea programada **AgroControl - Inicio automático** inicia la API y la interfaz al ingresar a Windows. Ambos servicios permanecen disponibles únicamente en esta computadora mediante `http://localhost:4200`.
+
+Para iniciarlos manualmente sin reiniciar la sesión, ejecute:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\start-agrocontrol.ps1
+```
+
 ## Verificación
 
 ```powershell
