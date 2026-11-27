@@ -3,7 +3,19 @@ $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 
 function Test-LocalPortListening([int] $Port) {
-  return $null -ne (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1)
+  $client = [System.Net.Sockets.TcpClient]::new()
+  try {
+    $connection = $client.BeginConnect('127.0.0.1', $Port, $null, $null)
+    if (-not $connection.AsyncWaitHandle.WaitOne(500)) {
+      return $false
+    }
+    $client.EndConnect($connection)
+    return $true
+  } catch {
+    return $false
+  } finally {
+    $client.Dispose()
+  }
 }
 
 function Wait-ForLocalPort([int] $Port, [int] $TimeoutSeconds) {
