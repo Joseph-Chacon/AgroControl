@@ -323,11 +323,19 @@ export class InventoryPanelComponent {
     this.load();
   }
   load() {
-    this.http.get<Item[]>('/api/v1/inventory').subscribe((x) => {
-      this.inventory = x;
+    this.loadInventory();
+    this.loadTransformations();
+  }
+  loadInventory(page = 1, items: Item[] = []) {
+    this.http.get<Item[]>(`/api/v1/inventory?page=${page}&limit=100`).subscribe((response) => {
+      const allItems = [...items, ...response];
+      if (response.length === 100) {
+        this.loadInventory(page + 1, allItems);
+        return;
+      }
+      this.inventory = allItems;
       this.cdr.detectChanges();
     });
-    this.loadTransformations();
   }
   get filteredInventory() {
     const search = this.inventorySearch.trim().toLocaleLowerCase();

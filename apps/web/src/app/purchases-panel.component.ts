@@ -198,11 +198,22 @@ export class PurchasesPanelComponent {
       this.suppliers = x;
       this.cdr.detectChanges();
     });
-    this.http.get<Product[]>('/api/v1/inventory').subscribe((x) => (this.inventory = x));
+    this.loadInventory();
     this.load();
   }
   get total() {
     return this.lines.reduce((sum, line) => sum + line.totalCost, 0);
+  }
+  loadInventory(page = 1, items: Product[] = []) {
+    this.http.get<Product[]>(`/api/v1/inventory?page=${page}&limit=100`).subscribe((response) => {
+      const allItems = [...items, ...response];
+      if (response.length === 100) {
+        this.loadInventory(page + 1, allItems);
+        return;
+      }
+      this.inventory = allItems;
+      this.cdr.detectChanges();
+    });
   }
   get selectedProduct() {
     return this.inventory.find((x) => x.productId === this.productId);
@@ -254,6 +265,7 @@ export class PurchasesPanelComponent {
       })
       .subscribe(() => {
         this.lines = [];
+        this.loadInventory();
         this.load();
       });
   }

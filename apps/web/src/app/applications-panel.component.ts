@@ -4,7 +4,7 @@ import { ChangeDetectorRef, Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { SUPPRESS_ERROR_ALERT } from './app.config';
 type Crop = { lotId: string; cropId: string; label: string };
-type Inv = { productId: string; averageCost: string; product: { name: string; baseUnit: string } };
+type Inv = { productId: string; quantity: string; averageCost: string; product: { name: string; baseUnit: string; isActive: boolean } };
 type Line = { productId: string; name: string; quantity: number; cost: number };
 type InventoryShortage = { productName: string; availableQuantity: string; requestedQuantity: string; baseUnit: string };
 type App = {
@@ -36,6 +36,9 @@ type App = {
         }</select
       ><input name="qty" [(ngModel)]="quantity" type="number" placeholder="Cantidad" /><button>Agregar producto</button>
     </form>
+    @if (addProductError) {
+      <p class="status" role="alert">{{ addProductError }}</p>
+    }
     <table>
       <tbody>
         @for (l of lines; track l.productId) {
@@ -139,6 +142,7 @@ export class ApplicationsPanelComponent {
   notes = '';
   detail?: App;
   inventoryShortage?: InventoryShortage;
+  addProductError = '';
   constructor(
     private http: HttpClient,
     private cdr: ChangeDetectorRef,
@@ -155,12 +159,21 @@ export class ApplicationsPanelComponent {
         );
         this.cdr.detectChanges();
       });
-    this.http.get<Inv[]>('/api/v1/inventory').subscribe((x) => (this.inventory = x));
+    this.loadInventory();
     this.load();
   }
   add() {
     const product = this.inventory.find((x) => x.productId === this.productId);
-    if (!product || !this.quantity || this.lines.some((x) => x.productId === product.productId)) return;
+    this.addProductError = '';
+    if (!product || !this.quantity || this.quantity <= 0) return;
+    if (this.lines.some((x) => x.productId === product.productId)) {
+      this.addProductError = `${product.product.name} ya fue agregado a esta aplicación.`;
+      return;
+    }
+    if (Number(product.quantity) < this.quantity) {
+      this.addProductError = `No se puede agregar ${product.product.name}: solicitó ${this.quantity} ${this.unitLabel(product.product.baseUnit)} y solo hay ${product.quantity} ${this.unitLabel(product.product.baseUnit)} disponibles.`;
+      return;
+    }
     this.lines = [
       ...this.lines,
       {
@@ -171,6 +184,18 @@ export class ApplicationsPanelComponent {
       },
     ];
     this.quantity = null;
+    this.productId = '';
+  }
+  loadInventory(page = 1, items: Inv[] = []) {
+    this.http.get<Inv[]>(`/api/v1/inventory?page=${page}&limit=100`).subscribe((response) => {
+      const allItems = [...items, ...response];
+      if (response.length === 100) {
+        this.loadInventory(page + 1, allItems);
+        return;
+      }
+      this.inventory = allItems.filter((item) => item.product.isActive);
+      this.cdr.detectChanges();
+    });
   }
   remove(id: string) {
     this.lines = this.lines.filter((x) => x.productId !== id);
@@ -196,6 +221,7 @@ export class ApplicationsPanelComponent {
         next: () => {
           this.lines = [];
           this.notes = '';
+          this.loadInventory();
           this.load();
         },
         error: (error: HttpErrorResponse) => {
