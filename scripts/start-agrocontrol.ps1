@@ -2,6 +2,9 @@ $ErrorActionPreference = 'Stop'
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
 
+# At sign-in, wait briefly for the Windows user profile and local database to settle.
+Start-Sleep -Seconds 20
+
 function Test-LocalPortListening([int] $Port) {
   $client = [System.Net.Sockets.TcpClient]::new()
   try {
@@ -46,9 +49,14 @@ if (-not (Test-LocalPortListening 5432)) {
 
 if (-not (Test-LocalPortListening 3000)) {
   Start-AgroControlService 'start-api.ps1'
-  Wait-ForLocalPort 3000 60 | Out-Null
+  if (-not (Wait-ForLocalPort 3000 60)) {
+    throw 'La API de AgroControl no inició en el tiempo esperado.'
+  }
 }
 
 if (-not (Test-LocalPortListening 4200)) {
   Start-AgroControlService 'start-web.ps1'
+  if (-not (Wait-ForLocalPort 4200 60)) {
+    throw 'La interfaz de AgroControl no inició en el tiempo esperado.'
+  }
 }
